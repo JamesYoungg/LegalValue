@@ -1,113 +1,228 @@
 import SwiftUI
+import SwiftData
 
 struct EditItemSheet: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
-    // 如果是编辑模式，这个变量会有值；如果是新增模式，它是 nil
+    // 查询对应类型的标签，按 order 排序
+    @Query(sort: \FlowTag.order) private var allTags: [FlowTag]
+    
     var itemToEdit: FlowItem?
+    var onSave: (String, Date, ItemType, Double, String) -> Void
     
-    // 回调闭包: 把填好的数据传回给父页面处理
-    // 类似于 Python 的 callback function
-    var onSave: (String, Date, ItemType, Double) -> Void
-    
-    // 表单状态
     @State private var name: String = ""
     @State private var date: Date = Date()
     @State private var type: ItemType = .time
     @State private var valueString: String = ""
+    @State private var note: String = ""
     
-    // 预设快捷标签
-    let timeTags = ["阅卷", "起草", "开庭", "会见", "路途", "沟通"]
-    let costTags = ["差旅费", "打印费", "餐饮", "分成", "翻译费"]
+    // 自定义标签弹窗状态
+    @State private var showAddTagSheet = false
+    @State private var newTagName = ""
+    @State private var newTagIcon = "tag.fill"
+
+    // 图标库 (精选适合律师的)
+    let iconLibrary = [
+        "doc.text.magnifyingglass", "pencil.and.outline", "building.columns.fill", "person.2.fill", "car.fill", "phone.fill", "bubble.left.and.bubble.right.fill", "folder.badge.plus", // 工作
+        "airplane", "printer.fill", "fork.knife", "doc.text", "signature", "character.book.closed", "box.truck.badge.clock", "wineglass.fill", // 支出
+        "yensign.circle.fill", "trophy.fill", "star.fill", "checkmark.seal.fill", "banknote.fill", "creditcard.fill" // 收入
+    ]
 
     var body: some View {
         NavigationStack {
-            Form {
-                // 1. 类型选择 (Tab切换)
-                Section {
-                    Picker("类型", selection: $type) {
-                        Text("投入时间 (小时)").tag(ItemType.time)
-                        Text("硬性支出 (金额)").tag(ItemType.cost)
-                    }
-                    .pickerStyle(.segmented)
-                    // 当切换类型时，清空之前的快捷标签选择，防止逻辑混乱
-                    .onChange(of: type) { oldValue, newValue in
-                        if name.isEmpty || timeTags.contains(name) || costTags.contains(name) {
-                            name = ""
+            VStack(spacing: 0) {
+                // 1. 类型切换
+                HStack(spacing: 0) {
+                    TypeSegment(title: "投入时间", type: .time, selected: type) { type = .time }
+                    TypeSegment(title: "硬性支出", type: .cost, selected: type) { type = .cost }
+                    TypeSegment(title: "实际回款", type: .income, selected: type) { type = .income }
+                }
+                .padding()
+                .background(Color(uiColor: .systemGroupedBackground))
+                
+                ScrollView {
+                    VStack(spacing: 24) {
+                        // 2. 数值大卡片
+                        VStack(spacing: 10) {
+                            Text(unitText).font(.caption).foregroundStyle(.secondary)
+                            TextField("0", text: $valueString)
+                                .font(.system(size: 48, weight: .bold, design: .rounded))
+                                .multilineTextAlignment(.center)
+                                .keyboardType(.decimalPad)
+                                .foregroundStyle(activeColor)
                         }
-                    }
-                }
-                
-                // 2. 核心信息录入
-                Section("详情") {
-                    HStack {
-                        // 根据类型显示不同的单位
-                        Text(type == .time ? "时长 (小时)" : "金额 (元)")
-                        TextField("0", text: $valueString)
-                            .keyboardType(.decimalPad) // 数字键盘
-                            .multilineTextAlignment(.trailing)
-                    }
-                    
-                    HStack {
-                        Text("事项")
-                        TextField("做了什么？", text: $name)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    
-                    // 完整的日期时间选择器
-                    DatePicker("发生时间", selection: $date)
-                }
-                
-                // 3. 快捷标签 (点击直接填入)
-                Section("快捷标签") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            // 根据类型显示不同的标签组
-                            ForEach(type == .time ? timeTags : costTags, id: \.self) { tag in
+                        .padding(.vertical, 20)
+                        .frame(maxWidth: .infinity)
+                        .background(activeColor.opacity(0.05))
+                        .cornerRadius(16)
+                        .padding(.horizontal)
+                        
+                        // 3. 详情表单
+                        VStack(spacing: 0) {
+                            HStack {
+                                Image(systemName: "tag.fill").foregroundStyle(.gray)
+                                TextField("事项名称", text: $name)
+                            }
+                            .padding().background(Color.white)
+                            Divider().padding(.leading)
+                            HStack {
+                                Image(systemName: "square.and.pencil").foregroundStyle(.gray)
+                                TextField("备注 (选填)", text: $note)
+                            }
+                            .padding().background(Color.white)
+                            Divider().padding(.leading)
+                            HStack {
+                                Image(systemName: "calendar").foregroundStyle(.gray)
+                                DatePicker("发生时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                            }
+                            .padding().background(Color.white)
+                        }
+                        .cornerRadius(12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.2), lineWidth: 0.5))
+                        .padding(.horizontal)
+                        
+                        // 4. 标签区 (支持自定义)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("快速选择").font(.caption).bold().foregroundStyle(.secondary)
+                                Spacer()
                                 Button {
-                                    name = tag // 点击标签，自动填入名称
+                                    showAddTagSheet = true
                                 } label: {
-                                    Text(tag)
+                                    Label("新增标签", systemImage: "plus.circle")
                                         .font(.caption)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(Color.gray.opacity(0.1))
-                                        .foregroundStyle(.primary)
-                                        .cornerRadius(15)
                                 }
                             }
+                            .padding(.horizontal)
+                            
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 10) {
+                                let tags = currentTags
+                                ForEach(tags) { tag in
+                                    Button {
+                                        name = tag.name
+                                        let generator = UIImpactFeedbackGenerator(style: .light)
+                                        generator.impactOccurred()
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Image(systemName: tag.icon)
+                                            Text(tag.name)
+                                        }
+                                        .font(.system(size: 12))
+                                        .frame(height: 50)
+                                        .frame(maxWidth: .infinity)
+                                        .background(name == tag.name ? activeColor : Color.gray.opacity(0.1))
+                                        .foregroundStyle(name == tag.name ? .white : .primary)
+                                        .cornerRadius(8)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal)
                         }
                     }
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .padding(.bottom, 40)
                 }
             }
-            .navigationTitle(itemToEdit == nil ? "录入流水" : "编辑流水")
+            .navigationTitle(itemToEdit == nil ? "记一笔" : "编辑")
             .navigationBarTitleDisplayMode(.inline)
+            .background(Color(uiColor: .systemGroupedBackground))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         if let value = Double(valueString), !name.isEmpty {
-                            // 调用回调函数，保存数据
-                            onSave(name, date, type, value)
+                            onSave(name, date, type, value, note)
                             dismiss()
                         }
                     }
-                    // 必填校验
                     .disabled(name.isEmpty || valueString.isEmpty)
+                    .fontWeight(.bold)
                 }
             }
-            // onAppear: 页面显示时执行 (类似于 Python 的 __init__ 或 Vue 的 mounted)
             .onAppear {
-                // 如果是编辑模式，把旧数据回填到输入框里
+                seedTagsIfEmpty() // 初始化标签
                 if let item = itemToEdit {
                     name = item.name
                     date = item.date
                     type = item.type
                     valueString = String(format: "%.1f", item.value)
+                    note = item.note
                 }
+            }
+            // 新增标签弹窗
+            .sheet(isPresented: $showAddTagSheet) {
+                NavigationStack {
+                    Form {
+                        TextField("标签名称 (如: 查档)", text: $newTagName)
+                        Section("选择图标") {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
+                                ForEach(iconLibrary, id: \.self) { icon in
+                                    Image(systemName: icon)
+                                        .font(.title2)
+                                        .frame(width: 44, height: 44)
+                                        .background(newTagIcon == icon ? Color.blue.opacity(0.1) : Color.clear)
+                                        .cornerRadius(8)
+                                        .onTapGesture { newTagIcon = icon }
+                                        .foregroundStyle(newTagIcon == icon ? .blue : .primary)
+                                }
+                            }
+                            .padding(.vertical)
+                        }
+                    }
+                    .navigationTitle("新增标签")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("取消") { showAddTagSheet = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("添加") {
+                                let newTag = FlowTag(name: newTagName, icon: newTagIcon, type: type, order: 99)
+                                modelContext.insert(newTag)
+                                showAddTagSheet = false
+                                newTagName = ""
+                            }
+                            .disabled(newTagName.isEmpty)
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
+            }
+        }
+    }
+    
+    // 初始化系统标签
+    private func seedTagsIfEmpty() {
+        if allTags.isEmpty {
+            let defaults: [(String, String, ItemType)] = [
+                ("阅卷", "doc.text.magnifyingglass", .time), ("起草", "pencil.and.outline", .time), ("开庭", "building.columns.fill", .time), ("会见", "person.2.fill", .time),
+                ("差旅费", "airplane", .cost), ("打印费", "printer.fill", .cost), ("餐饮", "fork.knife", .cost),
+                ("定金", "1.circle.fill", .income), ("汇款", "yensign.circle.fill", .income)
+            ]
+            for (n, i, t) in defaults {
+                modelContext.insert(FlowTag(name: n, icon: i, type: t, isSystem: true))
+            }
+        }
+    }
+    
+    var currentTags: [FlowTag] {
+        allTags.filter { $0.type == type }
+    }
+    
+    var unitText: String {
+        switch type { case .time: return "时长 (h)"; case .cost: return "金额 (¥)"; case .income: return "入账 (¥)" }
+    }
+    var activeColor: Color {
+        switch type { case .time: return .blue; case .cost: return .red; case .income: return .green }
+    }
+    
+    struct TypeSegment: View {
+        let title: String; let type: ItemType; let selected: ItemType; let action: () -> Void
+        var body: some View {
+            Button(action: action) {
+                VStack(spacing: 6) {
+                    Text(title).font(.system(size: 14, weight: type == selected ? .bold : .regular))
+                        .foregroundStyle(type == selected ? .black : .gray)
+                    Capsule().fill(type == selected ? Color.black : Color.clear).frame(height: 3).padding(.horizontal, 10)
+                }.frame(maxWidth: .infinity).padding(.vertical, 8).background(Color(uiColor: .systemGroupedBackground))
             }
         }
     }

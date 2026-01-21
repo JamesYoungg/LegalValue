@@ -1,233 +1,252 @@
 import SwiftUI
 import SwiftData
+import Charts
+
+// 数据模型外置
+struct ChartData: Identifiable {
+    var id = UUID()
+    var name: String
+    var value: Double
+    var percentage: Double
+    var color: Color
+}
 
 struct ReceiptView: View {
-    // @Bindable: 数据绑定
-    // 这里接收从首页传过来的 legalCase 对象。
-    // 如果在这里修改了 legalCase (比如增加了一条流水)，数据库会自动更新。
     @Bindable var legalCase: LegalCase
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     
     @State private var showEntrySheet = false
-    @State private var editingItem: FlowItem? // 记录当前正在编辑哪一条
+    @State private var editingItem: FlowItem?
+    @State private var showEditCaseSheet = false
+    @State private var showDeleteItemAlert = false
+    @State private var itemToDelete: FlowItem?
     
-    // 定义设计规范颜色 (灰、黑、红)
     let paperWhite = Color(red: 0.95, green: 0.95, blue: 0.95)
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
     let stampRed = Color(red: 0.84, green: 0.0, blue: 0.08)
 
     var body: some View {
         ZStack {
-            // 1. 背景铺满热敏纸灰色
             paperWhite.ignoresSafeArea()
             
-            VStack(spacing: 0) {
-                // 2. 小票头部 (显示案件名、日期)
-                receiptHeader
-                
-                // 3. 锯齿分割线 (视觉装饰)
-                jaggedLine
-                
-                // 4. 可滚动的流水列表
-                ScrollView {
+            // [修复点 1] 统一的 ScrollView，不仅包列表，也包 Header
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Header 放在这里，跟着一起划走
+                    ReceiptHeader(legalCase: legalCase)
+                    
+                    JaggedLine(color: paperWhite)
+                    
+                    // 列表部分
                     VStack(spacing: 12) {
-                        // 排序逻辑: 按日期正序排列 (最早的在上面，像打印机一样)
                         let sortedItems = legalCase.items.sorted { $0.date < $1.date }
-                        
                         ForEach(sortedItems) { item in
-                            // 调用下方的子视图组件
                             FlowItemRow(item: item, black: carbonBlack, red: stampRed)
-                                .contentShape(Rectangle()) // 增大点击热区
-                                .onTapGesture {
-                                    // 点击某一行 -> 将其赋值给 editingItem -> 触发编辑弹窗
-                                    editingItem = item
-                                }
+                                .contentShape(Rectangle())
+                                .onTapGesture { editingItem = item }
                                 .contextMenu {
-                                    // 长按菜单 -> 删除
-                                    Button(role: .destructive) {
-                                        deleteItem(item)
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
+                                    Button(role: .destructive) { itemToDelete = item; showDeleteItemAlert = true } label: { Label("删除", systemImage: "trash") }
                                 }
                         }
                     }
                     .padding(.top, 20)
-                    .padding(.bottom, 100) // 底部留白，防止被按钮遮挡
+                    .padding(.bottom, 100)
                 }
             }
+            
+            if legalCase.isArchived {
+                VStack {
+                    HStack {
+                        Spacer()
+                        StampView(rating: legalCase.rating)
+                            .rotationEffect(.degrees(-15))
+                            .scaleEffect(0.9)
+                            .padding(.trailing, 20).padding(.top, 10)
+                    }
+                    Spacer()
+                }.allowsHitTesting(false)
+            }
         }
-        // 底部悬浮按钮: "录入流水"
         .overlay(alignment: .bottom) {
-            Button(action: { showEntrySheet = true }) {
-                HStack {
-                    Image(systemName: "plus")
-                    Text("录入流水")
-                        .font(.system(.headline, design: .monospaced))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-                .background(carbonBlack)
-                .clipShape(Capsule())
-                .shadow(radius: 4, y: 2)
+            if !legalCase.isArchived {
+                Button(action: { showEntrySheet = true }) {
+                    HStack { Image(systemName: "plus"); Text("记一笔").font(.system(.headline, design: .monospaced)) }
+                        .foregroundStyle(.white).padding(.horizontal, 24).padding(.vertical, 14).background(carbonBlack).clipShape(Capsule()).shadow(radius: 4, y: 2)
+                }.padding(.bottom, 20)
             }
-            .padding(.bottom, 20)
         }
-        .navigationTitle("") // 隐藏系统默认标题，用我们自定义的 Header
-        .navigationBarTitleDisplayMode(.inline)
-        
-        // 弹窗 1: 新增流水
-        .sheet(isPresented: $showEntrySheet) {
-            EditItemSheet(itemToEdit: nil) { name, date, type, value in
-                addItem(name: name, date: date, type: type, value: value)
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { showEditCaseSheet = true } label: { Label("编辑工作详情", systemImage: "pencil") }
+                    Divider()
+                    if !legalCase.isArchived {
+                        Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { legalCase.isArchived = true; try? modelContext.save() } } label: { Label("归档结算", systemImage: "archivebox") }
+                    } else {
+                        Button { withAnimation { legalCase.isArchived = false; try? modelContext.save() } } label: { Label("恢复进行", systemImage: "arrow.uturn.backward") }
+                    }
+                } label: { Image(systemName: "ellipsis.circle").foregroundStyle(carbonBlack) }
             }
-            .presentationDetents([.medium]) // 半屏显示
         }
-        
-        // 弹窗 2: 编辑流水 (当 editingItem 有值时自动弹出)
-        .sheet(item: $editingItem) { item in
-            EditItemSheet(itemToEdit: item) { name, date, type, value in
-                updateItem(item, name: name, date: date, type: type, value: value)
-            }
-            .presentationDetents([.medium])
+        .sheet(isPresented: $showEntrySheet) { EditItemSheet(itemToEdit: nil) { n, d, t, v, no in addItem(n, d, t, v, no) }.presentationDetents([.medium]) }
+        .sheet(item: $editingItem) { item in EditItemSheet(itemToEdit: item) { n, d, t, v, no in updateItem(item, n, d, t, v, no) }.presentationDetents([.medium]) }
+        .sheet(isPresented: $showEditCaseSheet) { AddWorkSheet(caseToEdit: legalCase) }
+        .alert("确认删除该事项？", isPresented: $showDeleteItemAlert) {
+            Button("删除", role: .destructive) { if let item = itemToDelete { deleteItem(item) } }
+            Button("取消", role: .cancel) {}
         }
     }
     
-    // MARK: - 逻辑处理函数
-    
-    func addItem(name: String, date: Date, type: ItemType, value: Double) {
-        let newItem = FlowItem(date: date, name: name, type: type, value: value)
-        // 只要把新 Item 加到数组里，SwiftData 会自动处理数据库插入
-        legalCase.items.append(newItem)
-    }
-    
-    func updateItem(_ item: FlowItem, name: String, date: Date, type: ItemType, value: Double) {
-        // 直接修改对象属性，SwiftData 自动保存
-        item.name = name; item.date = date; item.type = type; item.value = value
-    }
-    
-    func deleteItem(_ item: FlowItem) {
-        if let index = legalCase.items.firstIndex(of: item) {
-            legalCase.items.remove(at: index)
-            modelContext.delete(item)
-        }
-    }
-    
-    // MARK: - 子视图组件
-    
-    var receiptHeader: some View {
-        VStack(spacing: 8) {
-             Text(legalCase.name)
-                 .font(.system(.title2, design: .monospaced)) // 等宽字体
-                 .fontWeight(.bold)
-                 .foregroundStyle(carbonBlack)
-             
-            // 日期格式化: 2026年1月21日
-            Text(legalCase.createDate.formatted(date: .long, time: .omitted))
-                 .font(.system(.caption, design: .monospaced))
-                 .foregroundStyle(.secondary)
-             
-            Divider().background(carbonBlack)
-             
-             HStack {
-                 VStack(alignment: .leading) {
-                     Text("代理费总额")
-                         .font(.system(size: 10, design: .monospaced))
-                         .foregroundStyle(.secondary)
-                     Text("¥\(Int(legalCase.revenueCap))")
-                         .font(.system(.body, design: .monospaced))
-                         .fontWeight(.bold)
-                 }
-                 Spacer()
-                 VStack(alignment: .trailing) {
-                     Text("硬成本红线")
-                         .font(.system(size: 10, design: .monospaced))
-                         .foregroundStyle(.secondary)
-                     Text("¥\(Int(legalCase.costLimit))")
-                         .font(.system(.body, design: .monospaced))
-                         .fontWeight(.bold)
-                         .foregroundStyle(stampRed)
-                 }
-             }
-         }
-         .padding(20)
-         .background(paperWhite)
-    }
-
-    // 绘制锯齿线的代码
-    var jaggedLine: some View {
-        Rectangle()
-            .fill(paperWhite)
-            .frame(height: 10)
-            .overlay(
-                // Path: 自定义绘图路径
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: 5))
-                    path.addLine(to: CGPoint(x: 400, y: 5))
-                }
-                .stroke(style: StrokeStyle(lineWidth: 1, dash: [4])) // 虚线样式
-                .foregroundStyle(Color.gray.opacity(0.5))
-            )
-    }
+    func addItem(_ n: String, _ d: Date, _ t: ItemType, _ v: Double, _ no: String) { legalCase.items.append(FlowItem(date: d, name: n, type: t, value: v, note: no)); try? modelContext.save() }
+    func updateItem(_ item: FlowItem, _ n: String, _ d: Date, _ t: ItemType, _ v: Double, _ no: String) { item.name = n; item.date = d; item.type = t; item.value = v; item.note = no; try? modelContext.save() }
+    func deleteItem(_ item: FlowItem) { if let idx = legalCase.items.firstIndex(of: item) { legalCase.items.remove(at: idx); modelContext.delete(item); try? modelContext.save() } }
 }
 
-// 单行流水组件 (每一行长什么样)
-struct FlowItemRow: View {
-    let item: FlowItem
-    let black: Color
-    let red: Color
+// MARK: - ReceiptHeader (数据色块化 + 布局优化)
+struct ReceiptHeader: View {
+    let legalCase: LegalCase
     
     var body: some View {
-        HStack(alignment: .center) {
-            // 左侧: 日期与时间
-            VStack(alignment: .trailing, spacing: 2) {
-                // 上面: 年月日 (如 2026/01/21)
-                Text(item.date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                
-                // 下面: 时间 (如 14:30)
-                Text(item.date.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundStyle(black.opacity(0.8))
+        VStack(spacing: 20) {
+            // 1. 标题区
+            VStack(spacing: 6) {
+                Text(legalCase.name).font(.title2).bold().multilineTextAlignment(.center)
+                Text(legalCase.createDate.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day()))
+                    .font(.caption).monospaced().foregroundStyle(.secondary)
             }
-            .frame(width: 80, alignment: .trailing) // 固定宽度，保证对齐
             
-            // 中间: 内容胶囊 (时间) 或 空心框 (成本)
-            if item.type == .time {
-                // 黑色实心胶囊
+            Divider()
+            
+            // 2. 指标区 (改为色块卡片，模仿首页)
+            HStack(spacing: 12) {
+                InfoBlock(title: "历经", value: "\(legalCase.durationDays)天", color: .gray)
+                InfoBlock(title: "当前净值", value: "¥\(Int(legalCase.projectedProfit))", color: .green)
+                InfoBlock(title: "真实时薪", value: "¥\(Int(legalCase.realHourlyRate))", color: .purple)
+            }
+            
+            Divider()
+            
+            // 3. 资金进度条
+            VStack(spacing: 8) {
+                HStack { Text("合同额").font(.caption).foregroundStyle(.secondary); Spacer(); Text("实收").font(.caption).foregroundStyle(.secondary) }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.gray.opacity(0.1)).frame(height: 10)
+                        let progress = min(legalCase.totalIncome / max(legalCase.revenueCap, 1), 1.0)
+                        Capsule().fill(LinearGradient(colors: [.green.opacity(0.6), .green], startPoint: .leading, endPoint: .trailing)).frame(width: geo.size.width * progress, height: 10)
+                        HStack {
+                            Circle().fill(Color.gray).frame(width: 10, height: 10)
+                            Spacer()
+                            Circle().fill(progress >= 1.0 ? Color.green : Color.gray.opacity(0.3)).frame(width: 10, height: 10)
+                        }
+                    }
+                }.frame(height: 10)
                 HStack {
-                    Text(item.name)
-                        .lineLimit(1)
+                    Text("¥\(Int(legalCase.revenueCap))").font(.headline).bold().monospaced()
                     Spacer()
-                    Text("\(String(format: "%.1f", item.value))h")
+                    Text("¥\(Int(legalCase.totalIncome))").font(.headline).bold().monospaced().foregroundStyle(.green)
                 }
-                .font(.system(.subheadline, design: .monospaced))
-                .foregroundStyle(.white) // 白字
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(black) // 黑底
-                .clipShape(Capsule()) // 胶囊形状
-            } else {
-                // 红色空心框
+            }
+            .padding(.vertical, 8)
+            
+            Divider()
+            
+            // 4. 分析图表区
+            HStack(spacing: 16) {
+                SmartPieChart(data: timeDistribution, colorScheme: .blue).frame(width: 80, height: 80)
+                VStack(spacing: 6) {
+                    HStack { Text("耗时分布").font(.caption).bold().foregroundStyle(.secondary); Spacer() }
+                    ChartLegendList(data: timeDistribution, unit: "h")
+                }
+            }
+            .padding(.vertical, 4)
+            Divider()
+            HStack(spacing: 16) {
+                if costDistribution.isEmpty {
+                    ContentUnavailableView("无成本", systemImage: "creditcard").scaleEffect(0.6).frame(height: 80)
+                } else {
+                    SmartPieChart(data: costDistribution, colorScheme: .orange).frame(width: 80, height: 80)
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text("成本分布").font(.caption).bold().foregroundStyle(.secondary)
+                            Spacer()
+                            Text("红线 ¥\(Int(legalCase.costLimit))").font(.caption2).foregroundStyle(legalCase.totalCost > legalCase.costLimit ? .red : .secondary)
+                        }
+                        ChartLegendList(data: costDistribution, unit: "¥")
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .padding(24)
+        .background(Color.white)
+    }
+    
+    // 小色块组件
+    struct InfoBlock: View {
+        let title: String; let value: String; let color: Color
+        var body: some View {
+            VStack(spacing: 4) {
+                Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(value).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(color)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(color.opacity(0.08))
+            .cornerRadius(8)
+        }
+    }
+    
+    // 数据处理
+    func processData(items: [FlowItem]) -> [ChartData] {
+        let total = items.reduce(0) { $0 + $1.value }
+        guard total > 0 else { return [] }
+        let grouped = Dictionary(grouping: items, by: { $0.name })
+        let sorted = grouped.map { (key, val) in (key, val.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
+        var result: [ChartData] = []
+        let colors: [Color] = [.blue, .orange, .purple, .gray]
+        for (index, item) in sorted.prefix(4).enumerated() { result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count])) }
+        let other = sorted.dropFirst(4).reduce(0) { $0 + $1.1 }
+        if other > 0 { result.append(ChartData(name: "其他", value: other, percentage: other/total, color: .gray.opacity(0.5))) }
+        return result
+    }
+    var timeDistribution: [ChartData] { processData(items: legalCase.items.filter { $0.type == .time }) }
+    var costDistribution: [ChartData] { processData(items: legalCase.items.filter { $0.type == .cost }) }
+}
+
+struct ChartLegendList: View {
+    let data: [ChartData]; let unit: String
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(data.prefix(4)) { item in
                 HStack {
-                    Text(item.name)
-                        .lineLimit(1)
-                    Spacer()
-                    Text("-¥\(Int(item.value))")
+                    Text(item.name).font(.caption2).lineLimit(1).frame(width: 50, alignment: .leading).foregroundStyle(.secondary)
+                    GeometryReader { g in
+                        Capsule().fill(Color.gray.opacity(0.2))
+                        Capsule().fill(item.color).frame(width: max(g.size.width * item.percentage, 2)) // 最小显示一点
+                    }.frame(height: 4)
+                    // [修复点 2] 金额显示优化：赋予最高优先级，绝不截断
+                    Text("\(Int(item.value))\(unit)")
+                        .font(.caption2).monospaced()
+                        .layoutPriority(1) // 确保金额优先显示
                 }
-                .font(.system(.subheadline, design: .monospaced))
-                .foregroundStyle(red) // 红字
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .overlay(
-                    // 红色边框
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(red, lineWidth: 1.5)
-                )
             }
         }
-        .padding(.horizontal, 20)
     }
 }
+
+// 辅助组件
+struct SmartPieChart: View {
+    let data: [ChartData]; let colorScheme: Color
+    var body: some View {
+        Chart(data) { item in SectorMark(angle: .value("V", item.value), innerRadius: .ratio(0.65), angularInset: 1.5).cornerRadius(3).foregroundStyle(by: .value("N", item.name)) }
+        .chartLegend(.hidden).chartForegroundStyleScale(range: (0..<data.count).map { i in colorScheme.opacity(1.0 - Double(i) * 0.15) })
+    }
+}
+struct JaggedLine: View { let color: Color; var body: some View { Rectangle().fill(color).frame(height: 10).overlay(Path { p in p.move(to: CGPoint(x: 0, y: 5)); p.addLine(to: CGPoint(x: 400, y: 5)) }.stroke(style: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(Color.gray.opacity(0.5))) } }
+struct StampView: View { let rating: CaseRating; var color: Color { switch rating { case .excellent, .good: return Color(red: 0.84, green: 0.0, blue: 0.08); case .normal: return .orange; case .bad: return .gray } }; var text: String { switch rating { case .excellent: return "高值 S"; case .good: return "优质 A"; case .normal: return "平值 B"; case .bad: return "亏损 C" } }; var body: some View { ZStack { Circle().stroke(color, lineWidth: 4).frame(width: 100, height: 100); Circle().stroke(color, lineWidth: 1).frame(width: 90, height: 90); VStack { Text(text).font(.title).fontWeight(.black).foregroundStyle(color); Text("ARCHIVED").font(.caption2).fontWeight(.bold).foregroundStyle(color) } }.opacity(0.8) } }
+struct FlowItemRow: View { let item: FlowItem; let black: Color; let red: Color; var body: some View { HStack { VStack(alignment: .trailing, spacing: 2) { Text(item.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day())).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8); Text(item.date.formatted(date: .omitted, time: .shortened)).font(.caption2).bold() }.frame(width: 85, alignment: .trailing); Group { switch item.type { case .time: CapsuleView(text: item.name, note: item.note, value: "\(String(format: "%.1f", item.value))h", color: black, textColor: .white); case .cost: BorderView(text: item.name, note: item.note, value: "-¥\(Int(item.value))", color: red); case .income: CapsuleView(text: item.name, note: item.note, value: "+¥\(Int(item.value))", color: .green, textColor: .white) } } }.padding(.horizontal) } }
+struct CapsuleView: View { let text: String; let note: String; let value: String; let color: Color; let textColor: Color; var body: some View { HStack { VStack(alignment: .leading) { Text(text).lineLimit(1); if !note.isEmpty { Text(note).font(.system(size: 9)).opacity(0.8).lineLimit(1) } }; Spacer(); Text(value) }.font(.subheadline.monospaced()).foregroundStyle(textColor).padding(.horizontal, 16).padding(.vertical, 10).background(color).clipShape(Capsule()) } }
+struct BorderView: View { let text: String; let note: String; let value: String; let color: Color; var body: some View { HStack { VStack(alignment: .leading) { Text(text).lineLimit(1); if !note.isEmpty { Text(note).font(.system(size: 9)).opacity(0.8).lineLimit(1) } }; Spacer(); Text(value) }.font(.subheadline.monospaced()).foregroundStyle(color).padding(.horizontal, 16).padding(.vertical, 10).overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 1.5)) } }

@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		1A411C932F20AAB100845878 /* LegalValueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411C922F20AAB100845878 /* LegalValueApp.swift */; };
-		1A411C952F20AAB100845878 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411C942F20AAB100845878 /* ContentView.swift */; };
 		1A411C992F20AAB300845878 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A411C982F20AAB300845878 /* Assets.xcassets */; };
 		1A411C9C2F20AAB300845878 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A411C9B2F20AAB300845878 /* Preview Assets.xcassets */; };
 		1A411CA62F20AAB300845878 /* LegalValueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CA52F20AAB300845878 /* LegalValueTests.swift */; };
@@ -16,8 +15,13 @@
 		1A411CB22F20AAB300845878 /* LegalValueUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CB12F20AAB300845878 /* LegalValueUITestsLaunchTests.swift */; };
 		1A411CBF2F20ABFD00845878 /* LegalModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CBE2F20ABFD00845878 /* LegalModels.swift */; };
 		1A411CC12F20AC9E00845878 /* ReceiptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC02F20AC9E00845878 /* ReceiptView.swift */; };
-		1A411CC32F20AF2100845878 /* AddCaseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC22F20AF2100845878 /* AddCaseSheet.swift */; };
 		1A411CC52F20AF5B00845878 /* EditItemSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC42F20AF5B00845878 /* EditItemSheet.swift */; };
+		1A411CC92F20C21B00845878 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC82F20C21B00845878 /* MainTabView.swift */; };
+		1A411CCB2F20C24300845878 /* ProjectListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCA2F20C24300845878 /* ProjectListView.swift */; };
+		1A411CCD2F20C25C00845878 /* DashboardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCC2F20C25C00845878 /* DashboardComponents.swift */; };
+		1A411CCF2F20C27C00845878 /* AddWorkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */; };
+		1A411CD12F20C2D200845878 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CD02F20C2D200845878 /* ProfileView.swift */; };
+		1A411CD32F20C2E500845878 /* ArchivedListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CD22F20C2E500845878 /* ArchivedListView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,7 +44,6 @@
 /* Begin PBXFileReference section */
 		1A411C8F2F20AAB100845878 /* LegalValue.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LegalValue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A411C922F20AAB100845878 /* LegalValueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalValueApp.swift; sourceTree = "<group>"; };
-		1A411C942F20AAB100845878 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		1A411C982F20AAB300845878 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1A411C9B2F20AAB300845878 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		1A411CA12F20AAB300845878 /* LegalValueTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LegalValueTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -50,8 +53,13 @@
 		1A411CB12F20AAB300845878 /* LegalValueUITestsLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalValueUITestsLaunchTests.swift; sourceTree = "<group>"; };
 		1A411CBE2F20ABFD00845878 /* LegalModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalModels.swift; sourceTree = "<group>"; };
 		1A411CC02F20AC9E00845878 /* ReceiptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiptView.swift; sourceTree = "<group>"; };
-		1A411CC22F20AF2100845878 /* AddCaseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddCaseSheet.swift; sourceTree = "<group>"; };
 		1A411CC42F20AF5B00845878 /* EditItemSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditItemSheet.swift; sourceTree = "<group>"; };
+		1A411CC82F20C21B00845878 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		1A411CCA2F20C24300845878 /* ProjectListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectListView.swift; sourceTree = "<group>"; };
+		1A411CCC2F20C25C00845878 /* DashboardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardComponents.swift; sourceTree = "<group>"; };
+		1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddWorkSheet.swift; sourceTree = "<group>"; };
+		1A411CD02F20C2D200845878 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		1A411CD22F20C2E500845878 /* ArchivedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedListView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,11 +111,15 @@
 			isa = PBXGroup;
 			children = (
 				1A411C922F20AAB100845878 /* LegalValueApp.swift */,
-				1A411C942F20AAB100845878 /* ContentView.swift */,
 				1A411CBE2F20ABFD00845878 /* LegalModels.swift */,
 				1A411CC02F20AC9E00845878 /* ReceiptView.swift */,
-				1A411CC22F20AF2100845878 /* AddCaseSheet.swift */,
 				1A411CC42F20AF5B00845878 /* EditItemSheet.swift */,
+				1A411CC82F20C21B00845878 /* MainTabView.swift */,
+				1A411CCA2F20C24300845878 /* ProjectListView.swift */,
+				1A411CCC2F20C25C00845878 /* DashboardComponents.swift */,
+				1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */,
+				1A411CD02F20C2D200845878 /* ProfileView.swift */,
+				1A411CD22F20C2E500845878 /* ArchivedListView.swift */,
 				1A411C982F20AAB300845878 /* Assets.xcassets */,
 				1A411C9A2F20AAB300845878 /* Preview Content */,
 			);
@@ -269,11 +281,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1A411C952F20AAB100845878 /* ContentView.swift in Sources */,
+				1A411CCD2F20C25C00845878 /* DashboardComponents.swift in Sources */,
 				1A411CBF2F20ABFD00845878 /* LegalModels.swift in Sources */,
 				1A411CC52F20AF5B00845878 /* EditItemSheet.swift in Sources */,
 				1A411C932F20AAB100845878 /* LegalValueApp.swift in Sources */,
-				1A411CC32F20AF2100845878 /* AddCaseSheet.swift in Sources */,
+				1A411CC92F20C21B00845878 /* MainTabView.swift in Sources */,
+				1A411CD32F20C2E500845878 /* ArchivedListView.swift in Sources */,
+				1A411CCB2F20C24300845878 /* ProjectListView.swift in Sources */,
+				1A411CCF2F20C27C00845878 /* AddWorkSheet.swift in Sources */,
+				1A411CD12F20C2D200845878 /* ProfileView.swift in Sources */,
 				1A411CC12F20AC9E00845878 /* ReceiptView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
