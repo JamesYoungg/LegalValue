@@ -1,107 +1,111 @@
 import SwiftUI
-import SwiftData
 
 struct AddWorkSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-
-    // [新增] 可选参数：如果有值，则是编辑模式；如果是 nil，则是新增模式
-    var caseToEdit: LegalCase?
-
-    @State private var name: String = ""
-    @State private var selectedType: String = "民事"
-    @State private var createDate: Date = Date()
-    @State private var note: String = ""
-    @State private var revenueCapString: String = ""
-    @State private var costLimitString: String = ""
     
-    let caseTypes = ["民事", "刑事", "非诉", "常法", "尽调", "顾问"]
-
+    var caseToEdit: LegalCase? // 如果是编辑模式，传入该对象
+    
+    @State private var name: String = ""
+    @State private var revenueCap: String = ""
+    @State private var costLimit: String = ""
+    @State private var selectedType: String = "民事"
+    @State private var customType: String = "" // 自定义类型输入
+    @State private var isCustomType = false
+    @State private var note: String = ""
+    
+    // 预设类型
+    let defaultTypes = ["民事", "刑事", "顾问", "非诉", "行政", "仲裁"]
+    
     var body: some View {
         NavigationStack {
             Form {
-                Section(header: Label("基本信息", systemImage: "doc.text.fill")) {
-                    TextField("工作名称", text: $name)
-                    Picker("工作类型", selection: $selectedType) {
-                        ForEach(caseTypes, id: \.self) { type in
+                Section("基本信息") {
+                    TextField("案件/项目名称", text: $name)
+                    
+                    // 类型选择器
+                    Picker("案件类型", selection: $selectedType) {
+                        ForEach(defaultTypes, id: \.self) { type in
                             Text(type).tag(type)
                         }
+                        Text("自定义...").tag("Custom")
                     }
-                    DatePicker("开始时间", selection: $createDate, displayedComponents: [.date])
-                    TextField("备注 (选填)", text: $note, axis: .vertical).lineLimit(2...4)
+                    .onChange(of: selectedType) { _, newValue in
+                        withAnimation { isCustomType = (newValue == "Custom") }
+                    }
+                    
+                    if isCustomType {
+                        TextField("输入自定义类型 (如: 破产、知产)", text: $customType)
+                            .foregroundStyle(.blue)
+                    }
                 }
                 
-                Section(header: Label("预算锚定", systemImage: "chart.line.uptrend.xyaxis")) {
-                    HStack {
-                        Image(systemName: "yensign.circle")
-                        Text("合同/预算金额")
-                        Spacer()
-                        TextField("0", text: $revenueCapString)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    HStack {
-                        Image(systemName: "exclamationmark.shield")
-                            .foregroundStyle(.red)
-                        Text("硬成本红线")
-                        Spacer()
-                        TextField("0", text: $costLimitString)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.red)
-                    }
+                Section("财务预算") {
+                    TextField("合同总额 (预估收入)", text: $revenueCap)
+                        .keyboardType(.decimalPad)
+                    TextField("成本红线 (最高支出)", text: $costLimit)
+                        .keyboardType(.decimalPad)
+                }
+                
+                Section("备注") {
+                    TextEditor(text: $note)
+                        .frame(height: 80)
                 }
             }
-            .navigationTitle(caseToEdit == nil ? "新增工作" : "编辑工作")
+            .navigationTitle(caseToEdit == nil ? "新建工作" : "编辑工作")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { saveWork() }
-                    .disabled(name.isEmpty || revenueCapString.isEmpty)
+                    Button("保存") { save() }
+                        .disabled(name.isEmpty || (isCustomType && customType.isEmpty))
                 }
             }
             .onAppear {
-                // 如果是编辑模式，回填数据
                 if let c = caseToEdit {
                     name = c.name
-                    selectedType = c.caseType
-                    createDate = c.createDate
+                    revenueCap = String(Int(c.revenueCap))
+                    costLimit = String(Int(c.costLimit))
                     note = c.caseNote
-                    revenueCapString = String(Int(c.revenueCap))
-                    costLimitString = String(Int(c.costLimit))
+                    if defaultTypes.contains(c.caseType) {
+                        selectedType = c.caseType
+                    } else {
+                        selectedType = "Custom"
+                        customType = c.caseType
+                        isCustomType = true
+                    }
                 }
             }
         }
     }
     
-    private func saveWork() {
-        let revenue = Double(revenueCapString) ?? 0
-        let costLimit = Double(costLimitString) ?? 0
+    private func save() {
+        let finalType = isCustomType ? customType : selectedType
+        let revenue = Double(revenueCap) ?? 0
+        let limit = Double(costLimit) ?? 0
         
         if let c = caseToEdit {
-            // 更新逻辑
             c.name = name
-            c.caseType = selectedType
-            c.createDate = createDate
-            c.caseNote = note
+            c.caseType = finalType
             c.revenueCap = revenue
-            c.costLimit = costLimit
+            c.costLimit = limit
+            c.caseNote = note
         } else {
-            // 新增逻辑
             let newCase = LegalCase(
                 name: name,
-                createDate: createDate,
-                caseType: selectedType,
+                createDate: Date(),
+                caseType: finalType,
                 caseNote: note,
                 revenueCap: revenue,
-                costLimit: costLimit,
+                costLimit: limit,
                 isArchived: false
             )
             modelContext.insert(newCase)
         }
+        
+        try? modelContext.save()
         dismiss()
     }
 }

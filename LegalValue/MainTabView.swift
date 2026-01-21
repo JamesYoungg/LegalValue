@@ -3,19 +3,25 @@ import SwiftUI
 struct MainTabView: View {
     var body: some View {
         TabView {
-            // 模块一：工作台 (核心功能)
+            // 1. 工作台 (高效录入)
             ProjectListView()
                 .tabItem {
                     Label("工作台", systemImage: "briefcase.fill")
                 }
             
-            // 模块二：我 (用户中心)
+            // 2. [新增] 数据分析 (上帝视角)
+            AnalysisView()
+                .tabItem {
+                    Label("分析", systemImage: "chart.bar.xaxis")
+                }
+            
+            // 3. 我 (个人中心)
             ProfileView()
                 .tabItem {
                     Label("我", systemImage: "person.crop.circle.fill")
                 }
         }
-        // 设置 Tab 选中时的颜色
-        .tint(Color(red: 0.11, green: 0.11, blue: 0.12)) // CarbonBlack
+        // 使用品牌色 Carbon Black
+        .tint(Color(red: 0.11, green: 0.11, blue: 0.12))
     }
 }
