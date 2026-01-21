@@ -79,6 +79,15 @@ struct ReceiptView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // [新增] 附件管理入口 (核心改动)
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(destination: AttachmentListView(legalCase: legalCase)) {
+                    Image(systemName: "paperclip")
+                        .foregroundStyle(carbonBlack)
+                }
+            }
+            
+            // 原有的更多菜单
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { showEditCaseSheet = true } label: { Label("编辑工作详情", systemImage: "pencil") }
@@ -98,7 +107,6 @@ struct ReceiptView: View {
                 }
             }
         }
-        // [修改] 适配新回调 (增加 category)
         .sheet(isPresented: $showEntrySheet) {
             EditItemSheet(itemToEdit: nil) { n, d, t, v, no, cat in
                 addItem(n, d, t, v, no, cat)
@@ -120,7 +128,7 @@ struct ReceiptView: View {
         }
     }
     
-    // CRUD (更新适配)
+    // CRUD
     func addItem(_ n: String, _ d: Date, _ t: ItemType, _ v: Double, _ no: String, _ cat: IncomeCategory?) {
         legalCase.items.append(FlowItem(date: d, name: n, type: t, value: v, note: no, incomeCategory: cat))
         try? modelContext.save()
@@ -136,27 +144,9 @@ struct ReceiptView: View {
             try? modelContext.save()
         }
     }
-    
-    // 数据聚合逻辑 (已恢复)
-    func processData(items: [FlowItem]) -> [ChartData] {
-        let total = items.reduce(0) { $0 + $1.value }
-        guard total > 0 else { return [] }
-        let grouped = Dictionary(grouping: items, by: { $0.name })
-        let sorted = grouped.map { (key, val) in (key, val.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
-        var result: [ChartData] = []
-        let colors: [Color] = [.blue, .orange, .purple, .gray]
-        for (index, item) in sorted.prefix(4).enumerated() {
-            result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
-        }
-        let other = sorted.dropFirst(4).reduce(0) { $0 + $1.1 }
-        if other > 0 { result.append(ChartData(name: "其他", value: other, percentage: other/total, color: .gray.opacity(0.5))) }
-        return result
-    }
-    var timeDistribution: [ChartData] { processData(items: legalCase.items.filter { $0.type == .time }) }
-    var costDistribution: [ChartData] { processData(items: legalCase.items.filter { $0.type == .cost }) }
 }
 
-// MARK: - 3. 小票头部 (融合了进度条逻辑)
+// MARK: - 3. 小票头部
 struct ReceiptHeader: View {
     let legalCase: LegalCase
     
@@ -166,13 +156,7 @@ struct ReceiptHeader: View {
         else { return legalCase.projectedProfit }
     }
     
-    // 需要在这里再次定义计算属性，或者直接调用 ReceiptView 的?
-    // 为了解耦，这里重复一下聚合逻辑的计算属性是拿不到的，所以我们需要把 timeDistribution/costDistribution 传进来。
-    // 但为了不改动太大，我们这里直接在 Header 里简单引用 ReceiptView 的逻辑比较麻烦。
-    // 最好的办法是把下面的 Chart 部分也放在 ReceiptView 主体里，或者把数据传给 Header。
-    // 鉴于篇幅，我这里把 Chart 逻辑放回 ReceiptHeader 内部，保证独立性。
-    
-    // 辅助计算 (内部用)
+    // 辅助计算
     func processDataLocal(items: [FlowItem]) -> [ChartData] {
         let total = items.reduce(0) { $0 + $1.value }
         guard total > 0 else { return [] }
@@ -210,12 +194,11 @@ struct ReceiptHeader: View {
             
             Divider()
             
-            // 资金进度条 (核心修改点！)
+            // 资金进度条
             VStack(spacing: 8) {
                 HStack {
                     Text("合同进度").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    // 显示: 律师费 (+额外)
                     HStack(spacing: 2) {
                         Text("¥\(Int(legalCase.validFeeIncome))")
                         if legalCase.extraIncome > 0 {
@@ -227,14 +210,10 @@ struct ReceiptHeader: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.gray.opacity(0.1)).frame(height: 10)
-                        
-                        // 只用 validFeeIncome 计算进度，避免报销款撑爆进度条
                         let progress = min(legalCase.validFeeIncome / max(legalCase.revenueCap, 1), 1.0)
-                        
                         Capsule().fill(LinearGradient(colors: [.green.opacity(0.6), .green], startPoint: .leading, endPoint: .trailing))
                             .frame(width: geo.size.width * progress, height: 10)
                         
-                        // 两端圆点
                         HStack {
                             Circle().fill(Color.gray).frame(width: 10, height: 10)
                             Spacer()
@@ -247,7 +226,6 @@ struct ReceiptHeader: View {
                 HStack {
                     Text("¥\(Int(legalCase.revenueCap))").font(.headline).bold().monospaced()
                     Spacer()
-                    // 这里显示总入账 (包含报销)，给用户实感
                     Text("¥\(Int(legalCase.totalIncome))").font(.headline).bold().monospaced().foregroundStyle(.green)
                 }
             }
@@ -293,7 +271,7 @@ struct ReceiptHeader: View {
     }
 }
 
-// MARK: - 4. 辅助子组件 (已全部找回)
+// MARK: - 4. 辅助子组件
 
 struct InfoBlock: View {
     let title: String; let value: String; let color: Color
@@ -310,13 +288,23 @@ struct ChartLegendList: View {
     var body: some View {
         VStack(spacing: 4) {
             ForEach(data.prefix(4)) { item in
-                HStack {
-                    Text(item.name).font(.caption2).lineLimit(1).frame(width: 50, alignment: .leading).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    // 优化：文字区域加宽到105，显示更多内容
+                    Text(item.name)
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .frame(width: 105, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    
                     GeometryReader { g in
                         Capsule().fill(Color.gray.opacity(0.2))
                         Capsule().fill(item.color).frame(width: max(g.size.width * item.percentage, 2))
                     }.frame(height: 4)
-                    Text("\(Int(item.value))\(unit)").font(.caption2).monospaced().layoutPriority(1)
+                    
+                    Text("\(Int(item.value))\(unit)")
+                        .font(.caption2)
+                        .monospaced()
+                        .layoutPriority(1)
                 }
             }
         }

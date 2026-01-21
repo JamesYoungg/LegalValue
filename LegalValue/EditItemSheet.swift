@@ -5,10 +5,10 @@ struct EditItemSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
+    // 从数据库获取用户自定义的标签
     @Query(sort: \FlowTag.order) private var allTags: [FlowTag]
     
     var itemToEdit: FlowItem?
-    // [修改] 回调增加 incomeCategory
     var onSave: (String, Date, ItemType, Double, String, IncomeCategory?) -> Void
     
     @State private var name: String = ""
@@ -17,7 +17,7 @@ struct EditItemSheet: View {
     @State private var valueString: String = ""
     @State private var note: String = ""
     
-    // [新增] 收入类型选择
+    // 收入类型选择 (默认为律师费)
     @State private var selectedIncomeCategory: IncomeCategory = .fee
     
     @State private var showAddTagSheet = false
@@ -27,13 +27,13 @@ struct EditItemSheet: View {
     let iconLibrary = [
         "doc.text.magnifyingglass", "pencil.and.outline", "building.columns.fill", "person.2.fill", "car.fill", "phone.fill", "bubble.left.and.bubble.right.fill", "folder.badge.plus",
         "airplane", "printer.fill", "fork.knife", "doc.text", "signature", "character.book.closed", "box.truck.badge.clock", "wineglass.fill",
-        "yensign.circle.fill", "trophy.fill", "star.fill", "checkmark.seal.fill", "banknote.fill", "creditcard.fill"
+        "yensign.circle.fill", "trophy.fill", "star.fill", "checkmark.seal.fill", "banknote.fill", "creditcard.fill", "gift.fill", "heart.fill"
     ]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 1. 类型切换 (你的设计)
+                // 1. 类型切换
                 HStack(spacing: 0) {
                     TypeSegment(title: "投入时间", type: .time, selected: type) { type = .time }
                     TypeSegment(title: "硬性支出", type: .cost, selected: type) { type = .cost }
@@ -42,7 +42,7 @@ struct EditItemSheet: View {
                 .padding()
                 .background(Color(uiColor: .systemGroupedBackground))
                 
-                // [新增] 如果是收入，在这里插入选择器
+                // 1.5. 收入性质二级菜单
                 if type == .income {
                     HStack {
                         Text("款项性质:")
@@ -54,18 +54,18 @@ struct EditItemSheet: View {
                                 Label(cat.rawValue, systemImage: cat.icon).tag(cat)
                             }
                         }
-                        .pickerStyle(.segmented) // 或者 .menu 看你喜欢
+                        .pickerStyle(.segmented)
                         .labelsHidden()
                     }
                     .padding(.horizontal)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 12)
                     .background(Color(uiColor: .systemGroupedBackground))
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 
                 ScrollView {
                     VStack(spacing: 24) {
-                        // 2. 数值大卡片 (你的设计)
+                        // 2. 数值输入卡片
                         VStack(spacing: 10) {
                             Text(unitText).font(.caption).foregroundStyle(.secondary)
                             TextField("0", text: $valueString)
@@ -80,7 +80,7 @@ struct EditItemSheet: View {
                         .cornerRadius(16)
                         .padding(.horizontal)
                         
-                        // 3. 详情表单 (你的设计)
+                        // 3. 详情表单
                         VStack(spacing: 0) {
                             HStack {
                                 Image(systemName: "tag.fill").foregroundStyle(.gray)
@@ -105,7 +105,7 @@ struct EditItemSheet: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.2), lineWidth: 0.5))
                         .padding(.horizontal)
                         
-                        // 4. 标签区 (你的设计)
+                        // 4. 智能标签区
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
                                 Text("快速选择").font(.caption).bold().foregroundStyle(.secondary)
@@ -117,27 +117,42 @@ struct EditItemSheet: View {
                             .padding(.horizontal)
                             
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 10) {
-                                let tags = currentTags
-                                ForEach(tags) { tag in
+                                ForEach(smartDisplayTags, id: \.name) { tagData in
                                     Button {
-                                        name = tag.name
+                                        name = tagData.name
                                         let generator = UIImpactFeedbackGenerator(style: .light)
                                         generator.impactOccurred()
                                     } label: {
                                         VStack(spacing: 4) {
-                                            Image(systemName: tag.icon)
-                                            Text(tag.name)
+                                            Image(systemName: tagData.icon)
+                                            Text(tagData.name)
                                         }
                                         .font(.system(size: 12))
                                         .frame(height: 50)
                                         .frame(maxWidth: .infinity)
-                                        .background(name == tag.name ? activeColor : Color.gray.opacity(0.1))
-                                        .foregroundStyle(name == tag.name ? .white : .primary)
+                                        .background(name == tagData.name ? activeColor : Color.gray.opacity(0.1))
+                                        .foregroundStyle(name == tagData.name ? .white : .primary)
                                         .cornerRadius(8)
+                                    }
+                                    // [核心修改] 长按删除功能
+                                    .contextMenu {
+                                        // 仅当该标签存在于 DB 且不是系统预设时，显示删除按钮
+                                        if let existingTag = allTags.first(where: { $0.name == tagData.name }), !existingTag.isSystem {
+                                            Button(role: .destructive) {
+                                                modelContext.delete(existingTag)
+                                                // 触觉反馈
+                                                let generator = UINotificationFeedbackGenerator()
+                                                generator.notificationOccurred(.success)
+                                            } label: {
+                                                Label("删除标签", systemImage: "trash")
+                                            }
+                                        }
                                     }
                                 }
                             }
                             .padding(.horizontal)
+                            .animation(.snappy, value: selectedIncomeCategory)
+                            .animation(.snappy, value: type)
                         }
                     }
                     .padding(.bottom, 40)
@@ -151,7 +166,6 @@ struct EditItemSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         if let value = Double(valueString), !name.isEmpty {
-                            // [修改] 传递 category
                             let category = (type == .income) ? selectedIncomeCategory : nil
                             onSave(name, date, type, value, note, category)
                             dismiss()
@@ -172,12 +186,10 @@ struct EditItemSheet: View {
                     if let cat = item.incomeCategory { selectedIncomeCategory = cat }
                 }
             }
-            // 你的新增标签 sheet 代码保持不变...
             .sheet(isPresented: $showAddTagSheet) {
-                // (保持你原有的新增标签逻辑)
                 NavigationStack {
                     Form {
-                        TextField("标签名称 (如: 查档)", text: $newTagName)
+                        TextField("标签名称", text: $newTagName)
                         Section("选择图标") {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
                                 ForEach(iconLibrary, id: \.self) { icon in
@@ -212,21 +224,63 @@ struct EditItemSheet: View {
         }
     }
     
-    // ... 你的辅助函数 (seedTagsIfEmpty, currentTags 等) 保持不变 ...
+    // MARK: - 智能标签逻辑
+    
+    struct TagDisplayData {
+        var name: String
+        var icon: String
+    }
+    
+    var smartDisplayTags: [TagDisplayData] {
+        if type == .income {
+            let presets = getIncomePresets(for: selectedIncomeCategory)
+            let dbTags = allTags.filter { $0.type == .income }
+            let dbDisplayTags = dbTags.compactMap { tag -> TagDisplayData? in
+                if presets.contains(where: { $0.name == tag.name }) { return nil }
+                return TagDisplayData(name: tag.name, icon: tag.icon)
+            }
+            return presets + dbDisplayTags
+        } else {
+            return allTags.filter { $0.type == type }.map { TagDisplayData(name: $0.name, icon: $0.icon) }
+        }
+    }
+    
+    func getIncomePresets(for category: IncomeCategory) -> [TagDisplayData] {
+        switch category {
+        case .fee:
+            return [
+                TagDisplayData(name: "首期款", icon: "1.circle.fill"),
+                TagDisplayData(name: "进度款", icon: "banknote.fill"),
+                TagDisplayData(name: "尾款", icon: "checkmark.circle.fill"),
+                TagDisplayData(name: "全额", icon: "yensign.circle.fill")
+            ]
+        case .reimbursement:
+            return [
+                TagDisplayData(name: "差旅报销", icon: "airplane"),
+                TagDisplayData(name: "交通费", icon: "car.fill"),
+                TagDisplayData(name: "垫付返还", icon: "arrow.uturn.backward.circle.fill")
+            ]
+        case .bonus:
+            return [
+                TagDisplayData(name: "客户红包", icon: "heart.fill"),
+                TagDisplayData(name: "胜诉奖励", icon: "trophy.fill"),
+                TagDisplayData(name: "过节费", icon: "gift.fill")
+            ]
+        }
+    }
+    
     private func seedTagsIfEmpty() {
         if allTags.isEmpty {
             let defaults: [(String, String, ItemType)] = [
                 ("阅卷", "doc.text.magnifyingglass", .time), ("起草", "pencil.and.outline", .time), ("开庭", "building.columns.fill", .time), ("会见", "person.2.fill", .time),
                 ("差旅费", "airplane", .cost), ("打印费", "printer.fill", .cost), ("餐饮", "fork.knife", .cost),
-                ("定金", "1.circle.fill", .income), ("汇款", "yensign.circle.fill", .income)
+                ("定金", "1.circle.fill", .income)
             ]
             for (n, i, t) in defaults {
                 modelContext.insert(FlowTag(name: n, icon: i, type: t, isSystem: true))
             }
         }
     }
-    
-    var currentTags: [FlowTag] { allTags.filter { $0.type == type } }
     
     var unitText: String {
         switch type { case .time: return "时长 (h)"; case .cost: return "金额 (¥)"; case .income: return "入账 (¥)" }
