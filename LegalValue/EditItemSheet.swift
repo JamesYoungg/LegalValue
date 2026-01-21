@@ -5,11 +5,11 @@ struct EditItemSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
-    // 查询对应类型的标签，按 order 排序
     @Query(sort: \FlowTag.order) private var allTags: [FlowTag]
     
     var itemToEdit: FlowItem?
-    var onSave: (String, Date, ItemType, Double, String) -> Void
+    // [修改] 回调增加 incomeCategory
+    var onSave: (String, Date, ItemType, Double, String, IncomeCategory?) -> Void
     
     @State private var name: String = ""
     @State private var date: Date = Date()
@@ -17,22 +17,23 @@ struct EditItemSheet: View {
     @State private var valueString: String = ""
     @State private var note: String = ""
     
-    // 自定义标签弹窗状态
+    // [新增] 收入类型选择
+    @State private var selectedIncomeCategory: IncomeCategory = .fee
+    
     @State private var showAddTagSheet = false
     @State private var newTagName = ""
     @State private var newTagIcon = "tag.fill"
 
-    // 图标库 (精选适合律师的)
     let iconLibrary = [
-        "doc.text.magnifyingglass", "pencil.and.outline", "building.columns.fill", "person.2.fill", "car.fill", "phone.fill", "bubble.left.and.bubble.right.fill", "folder.badge.plus", // 工作
-        "airplane", "printer.fill", "fork.knife", "doc.text", "signature", "character.book.closed", "box.truck.badge.clock", "wineglass.fill", // 支出
-        "yensign.circle.fill", "trophy.fill", "star.fill", "checkmark.seal.fill", "banknote.fill", "creditcard.fill" // 收入
+        "doc.text.magnifyingglass", "pencil.and.outline", "building.columns.fill", "person.2.fill", "car.fill", "phone.fill", "bubble.left.and.bubble.right.fill", "folder.badge.plus",
+        "airplane", "printer.fill", "fork.knife", "doc.text", "signature", "character.book.closed", "box.truck.badge.clock", "wineglass.fill",
+        "yensign.circle.fill", "trophy.fill", "star.fill", "checkmark.seal.fill", "banknote.fill", "creditcard.fill"
     ]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 1. 类型切换
+                // 1. 类型切换 (你的设计)
                 HStack(spacing: 0) {
                     TypeSegment(title: "投入时间", type: .time, selected: type) { type = .time }
                     TypeSegment(title: "硬性支出", type: .cost, selected: type) { type = .cost }
@@ -41,9 +42,30 @@ struct EditItemSheet: View {
                 .padding()
                 .background(Color(uiColor: .systemGroupedBackground))
                 
+                // [新增] 如果是收入，在这里插入选择器
+                if type == .income {
+                    HStack {
+                        Text("款项性质:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        
+                        Picker("", selection: $selectedIncomeCategory) {
+                            ForEach(IncomeCategory.allCases) { cat in
+                                Label(cat.rawValue, systemImage: cat.icon).tag(cat)
+                            }
+                        }
+                        .pickerStyle(.segmented) // 或者 .menu 看你喜欢
+                        .labelsHidden()
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                
                 ScrollView {
                     VStack(spacing: 24) {
-                        // 2. 数值大卡片
+                        // 2. 数值大卡片 (你的设计)
                         VStack(spacing: 10) {
                             Text(unitText).font(.caption).foregroundStyle(.secondary)
                             TextField("0", text: $valueString)
@@ -58,7 +80,7 @@ struct EditItemSheet: View {
                         .cornerRadius(16)
                         .padding(.horizontal)
                         
-                        // 3. 详情表单
+                        // 3. 详情表单 (你的设计)
                         VStack(spacing: 0) {
                             HStack {
                                 Image(systemName: "tag.fill").foregroundStyle(.gray)
@@ -83,16 +105,13 @@ struct EditItemSheet: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.2), lineWidth: 0.5))
                         .padding(.horizontal)
                         
-                        // 4. 标签区 (支持自定义)
+                        // 4. 标签区 (你的设计)
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
                                 Text("快速选择").font(.caption).bold().foregroundStyle(.secondary)
                                 Spacer()
-                                Button {
-                                    showAddTagSheet = true
-                                } label: {
-                                    Label("新增标签", systemImage: "plus.circle")
-                                        .font(.caption)
+                                Button { showAddTagSheet = true } label: {
+                                    Label("新增标签", systemImage: "plus.circle").font(.caption)
                                 }
                             }
                             .padding(.horizontal)
@@ -132,7 +151,9 @@ struct EditItemSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         if let value = Double(valueString), !name.isEmpty {
-                            onSave(name, date, type, value, note)
+                            // [修改] 传递 category
+                            let category = (type == .income) ? selectedIncomeCategory : nil
+                            onSave(name, date, type, value, note, category)
                             dismiss()
                         }
                     }
@@ -141,17 +162,19 @@ struct EditItemSheet: View {
                 }
             }
             .onAppear {
-                seedTagsIfEmpty() // 初始化标签
+                seedTagsIfEmpty()
                 if let item = itemToEdit {
                     name = item.name
                     date = item.date
                     type = item.type
                     valueString = String(format: "%.1f", item.value)
                     note = item.note
+                    if let cat = item.incomeCategory { selectedIncomeCategory = cat }
                 }
             }
-            // 新增标签弹窗
+            // 你的新增标签 sheet 代码保持不变...
             .sheet(isPresented: $showAddTagSheet) {
+                // (保持你原有的新增标签逻辑)
                 NavigationStack {
                     Form {
                         TextField("标签名称 (如: 查档)", text: $newTagName)
@@ -189,7 +212,7 @@ struct EditItemSheet: View {
         }
     }
     
-    // 初始化系统标签
+    // ... 你的辅助函数 (seedTagsIfEmpty, currentTags 等) 保持不变 ...
     private func seedTagsIfEmpty() {
         if allTags.isEmpty {
             let defaults: [(String, String, ItemType)] = [
@@ -203,9 +226,7 @@ struct EditItemSheet: View {
         }
     }
     
-    var currentTags: [FlowTag] {
-        allTags.filter { $0.type == type }
-    }
+    var currentTags: [FlowTag] { allTags.filter { $0.type == type } }
     
     var unitText: String {
         switch type { case .time: return "时长 (h)"; case .cost: return "金额 (¥)"; case .income: return "入账 (¥)" }
