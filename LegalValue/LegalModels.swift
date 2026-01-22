@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-// MARK: - 顶级枚举 (确保全模块可见)
+// MARK: - 顶级枚举
 enum CaseRating: String, Codable {
     case excellent = "S", good = "A", normal = "B", bad = "C"
 }
@@ -54,6 +54,7 @@ final class LegalCase {
     var courtDate: Date? = nil
     var courtLocation: String = ""
     
+    // 建立显式反向关联，cascade 确保删除案件时彻底清理
     @Relationship(deleteRule: .cascade, inverse: \FlowItem.legalCase) var items: [FlowItem] = []
     @Relationship(deleteRule: .cascade, inverse: \CaseAttachment.legalCase) var attachments: [CaseAttachment] = []
     
@@ -62,7 +63,7 @@ final class LegalCase {
         self.revenueCap = revenueCap; self.costLimit = costLimit; self.isArchived = isArchived
     }
     
-    // MARK: - UI 计算属性补全
+    // MARK: - 核心计算属性 (解决 ReceiptView, Dashboard, AnalysisView 报错)
     var totalHours: Double { items.filter { $0.type == .time }.reduce(0) { $0 + $1.value } }
     var totalCost: Double { items.filter { $0.type == .cost }.reduce(0) { $0 + $1.value } }
     var totalIncome: Double { items.filter { $0.type == .income }.reduce(0) { $0 + $1.value } }
@@ -77,11 +78,7 @@ final class LegalCase {
     
     var projectedProfit: Double { revenueCap - totalCost }
     var realHourlyRate: Double { totalHours > 0 ? (totalIncome - totalCost) / totalHours : 0 }
-    
-    var durationDays: Int {
-        let components = Calendar.current.dateComponents([.day], from: createDate, to: Date())
-        return max(1, components.day ?? 1)
-    }
+    var durationDays: Int { max(1, Calendar.current.dateComponents([.day], from: createDate, to: Date()).day ?? 1) }
     
     var rating: CaseRating {
         let r = realHourlyRate
@@ -101,7 +98,7 @@ final class FlowItem {
     }
 }
 
-// MARK: - 标签实体 (修复 App 启动项报错)
+// MARK: - 标签实体
 @Model
 final class FlowTag {
     var id: UUID = UUID()

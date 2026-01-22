@@ -1,7 +1,7 @@
 import Foundation
 import PDFKit
 
-// 顶级结构体定义，确保 AttachmentListView 可见
+// 顶级结构体，确保 AttachmentListView 可见
 struct ParsedSummonsData {
     var caseNumber: String?
     var courtTime: Date?
