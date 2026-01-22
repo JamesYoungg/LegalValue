@@ -9,7 +9,6 @@ struct ArchivedListView: View {
     @State private var caseToDelete: LegalCase?
     
     var body: some View {
-        // [优化点 1] 使用 ScrollView 直接作为根视图，配合 background 稳定布局
         ScrollView {
             VStack(spacing: 16) {
                 if !archivedCases.isEmpty {
@@ -33,14 +32,10 @@ struct ArchivedListView: View {
                 }
                 .padding(.horizontal)
             }
-            // 底部留白，防止被 TabView 遮挡
             Color.clear.frame(height: 50)
         }
         .background(Color(red: 0.95, green: 0.95, blue: 0.95).ignoresSafeArea())
         .navigationTitle("历史归档")
-        // [核心修复点 2] 显式指定搜索栏放置位置和显示模式
-        // .navigationBarDrawer(displayMode: .always) 会强制搜索栏在进入时就处于展开状态
-        // 这样可以消除系统在“折叠->展开”过程中的闪烁
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -52,6 +47,7 @@ struct ArchivedListView: View {
             }
             Button("取消", role: .cancel) {}
         }
+        .environment(\.locale, Locale(identifier: "zh-Hans"))
     }
     
     var filteredCases: [LegalCase] {

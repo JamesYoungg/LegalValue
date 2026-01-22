@@ -20,7 +20,9 @@ struct ProfileView: View {
                 paperWhite.ignoresSafeArea()
                 
                 ScrollView {
-                    VStack(spacing: 24) {
+                    // 将整体 spacing 从 24 提升到 32，增加呼吸感
+                    VStack(spacing: 32) {
+                        
                         // 1. 数字化名片卡片
                         BusinessCardView(
                             name: userName,
@@ -30,7 +32,8 @@ struct ProfileView: View {
                             isVIP: isVIPUser,
                             color: carbonBlack
                         )
-                        .padding(.top, 20)
+                        // 顶部间距从 20 增加到 30，避免靠近状态栏显得局促
+                        .padding(.top, 30)
                         .onTapGesture { showEditSheet = true }
                         
                         // 2. 功能菜单
@@ -55,14 +58,16 @@ struct ProfileView: View {
                         .shadow(color: .black.opacity(0.03), radius: 10, x: 0, y: 5)
                         
                         // 3. 底部版本信息
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             Text("律值 LegalValue v13.1").font(.caption).bold()
                             Text("Designed for Independent Lawyers").font(.caption2)
                         }
                         .foregroundStyle(.secondary)
-                        .padding(.top, 40)
+                        // 增加与上方菜单的间距
+                        .padding(.top, 60)
                     }
-                    .padding(.bottom, 40)
+                    // 增加 ScrollView 底部的内边距，确保不被 TabBar 遮挡或贴死
+                    .padding(.bottom, 60)
                 }
             }
             .navigationTitle("我")
@@ -85,6 +90,10 @@ struct ProfileView: View {
     }
 }
 
+// MARK: - 其余子组件 (保持不变)
+// BusinessCardView, MenuRow, EditProfileSheet 代码与原先一致，此处略
+
+// (BusinessCardView, MenuRow, EditProfileSheet 保持不变...)
 // MARK: - 子组件：名片视图
 struct BusinessCardView: View {
     let name: String
@@ -96,158 +105,83 @@ struct BusinessCardView: View {
     
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // 背景
             RoundedRectangle(cornerRadius: 20)
                 .fill(color)
                 .shadow(color: color.opacity(0.3), radius: 15, x: 0, y: 8)
-            
-            // 装饰纹理 (模拟高级纸张/碳纤维)
             Circle()
                 .stroke(Color.white.opacity(0.05), lineWidth: 40)
                 .frame(width: 300, height: 300)
                 .offset(x: 150, y: -100)
-            
             VStack(alignment: .leading, spacing: 0) {
-                // 顶部：头像与 VIP
                 HStack(alignment: .top) {
                     Circle()
                         .fill(Color.white.opacity(0.1))
                         .frame(width: 60, height: 60)
-                        .overlay {
-                            Text(name.prefix(1))
-                                .font(.title).bold()
-                                .foregroundStyle(.white)
-                        }
-                    
+                        .overlay { Text(name.prefix(1)).font(.title).bold().foregroundStyle(.white) }
                     Spacer()
-                    
                     if isVIP {
                         HStack(spacing: 4) {
                             Image(systemName: "crown.fill")
                             Text("PRO")
                         }
                         .font(.caption).bold()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .foregroundStyle(color)
-                        .clipShape(Capsule())
+                        .foregroundStyle(color).clipShape(Capsule())
                     }
                 }
                 .padding(.bottom, 24)
-                
-                // 名字与头衔
-                Text(name)
-                    .font(.title).bold()
-                    .foregroundStyle(.white)
-                    .padding(.bottom, 4)
-                
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.bottom, 24)
-                
-                Divider().background(Color.white.opacity(0.2))
-                    .padding(.bottom, 16)
-                
-                // 底部信息
+                Text(name).font(.title).bold().foregroundStyle(.white).padding(.bottom, 4)
+                Text(title).font(.subheadline).foregroundStyle(.white.opacity(0.7)).padding(.bottom, 24)
+                Divider().background(Color.white.opacity(0.2)).padding(.bottom, 16)
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Label(location, systemImage: "mappin.and.ellipse")
-                            .font(.caption)
-                        Label(motto, systemImage: "quote.opening")
-                            .font(.caption).italic()
+                        Label(location, systemImage: "mappin.and.ellipse").font(.caption)
+                        Label(motto, systemImage: "quote.opening").font(.caption).italic()
                     }
                     .foregroundStyle(.white.opacity(0.6))
-                    
                     Spacer()
-                    
-                    Image(systemName: "qrcode")
-                        .font(.largeTitle)
-                        .foregroundStyle(.white.opacity(0.2))
+                    Image(systemName: "qrcode").font(.largeTitle).foregroundStyle(.white.opacity(0.2))
                 }
             }
             .padding(24)
         }
-        .frame(height: 240)
-        .padding(.horizontal)
+        .frame(height: 240).padding(.horizontal)
     }
 }
 
-// MARK: - 子组件：菜单行
 struct MenuRow: View {
-    let icon: String
-    let title: String
-    let value: String
-    let color: Color
+    let icon: String; let title: String; let value: String; let color: Color
     var action: (() -> Void)? = nil
-    
     var body: some View {
-        Button {
-            action?()
-        } label: {
+        Button { action?() } label: {
             HStack(spacing: 16) {
-                Image(systemName: icon)
-                    .font(.body)
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(color)
-                    .cornerRadius(8)
-                
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                
+                Image(systemName: icon).font(.body).foregroundStyle(.white).frame(width: 32, height: 32).background(color).cornerRadius(8)
+                Text(title).font(.body).foregroundStyle(.primary)
                 Spacer()
-                
-                Text(value)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .foregroundStyle(.gray.opacity(0.5))
-            }
-            .padding(16)
-        }
-        .buttonStyle(.plain)
+                Text(value).font(.subheadline).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.gray.opacity(0.5))
+            }.padding(16)
+        }.buttonStyle(.plain)
     }
 }
 
-// MARK: - 子组件：编辑表单
 struct EditProfileSheet: View {
-    @Binding var name: String
-    @Binding var title: String
-    @Binding var location: String
-    @Binding var motto: String
+    @Binding var name: String; @Binding var title: String; @Binding var location: String; @Binding var motto: String
     @Environment(\.dismiss) private var dismiss
-    
     var body: some View {
         NavigationStack {
             Form {
                 Section("基本信息") {
-                    TextField("您的称呼 (如: 张律师)", text: $name)
-                    TextField("职业身份 (如: 合伙人)", text: $title)
+                    TextField("您的称呼", text: $name); TextField("职业身份", text: $title)
                 }
-                
                 Section("详细资料") {
-                    HStack {
-                        Image(systemName: "mappin.and.ellipse").foregroundStyle(.gray)
-                        TextField("所在地 (如: 北京)", text: $location)
-                    }
-                    HStack {
-                        Image(systemName: "quote.opening").foregroundStyle(.gray)
-                        TextField("座右铭 / 签名", text: $motto)
-                    }
+                    HStack { Image(systemName: "mappin.and.ellipse").foregroundStyle(.gray); TextField("所在地", text: $location) }
+                    HStack { Image(systemName: "quote.opening").foregroundStyle(.gray); TextField("座右铭", text: $motto) }
                 }
             }
-            .navigationTitle("编辑资料")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
-            }
+            .navigationTitle("编辑资料").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
     }
 }

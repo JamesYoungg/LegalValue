@@ -73,7 +73,12 @@ struct ProjectListView: View {
             }
             .navigationTitle("工作台")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, prompt: "搜索项目名称...")
+            // [核心修复] displayMode: .always 确保进页面就看到
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "搜索项目名称..."
+            )
             
             .navigationDestination(for: LegalCase.self) { c in
                 ReceiptView(legalCase: c)
@@ -97,6 +102,8 @@ struct ProjectListView: View {
                 Button("删除", role: .destructive) { if let c = caseToDelete { modelContext.delete(c) } }
                 Button("取消", role: .cancel) {}
             } message: { Text("删除操作不可恢复。") }
+            // [汉化修复] 强制中文环境
+            .environment(\.locale, .init(identifier: "zh-Hans"))
         }
     }
     
@@ -107,7 +114,7 @@ struct ProjectListView: View {
         }
     }
     
-    // MARK: - 🧪 律值 V15.0 混合实战测试数据注入
+    // MARK: - 🧪 律值 V15.0 混合实战测试数据 (全量恢复)
     private func injectRealisticData() {
         // 清理旧数据
         try? modelContext.delete(model: LegalCase.self)
@@ -117,9 +124,9 @@ struct ProjectListView: View {
         let now = Date()
         let cal = Calendar.current
         
-        // --- SECTION 1: 进行中的工作 (原有精选 + 新增交互测试) ---
+        // --- SECTION 1: 进行中的工作 ---
         
-        // 1. [传票上传识别位] 专门留白用于测试 SummonsParser
+        // 1. 高晟盈案
         let active1 = LegalCase(name: "高晟盈房屋租赁合同纠纷",
                                 createDate: now,
                                 caseType: "民事",
@@ -132,7 +139,7 @@ struct ProjectListView: View {
         active1.items.append(FlowItem(date: now, name: "预收律师费", type: .income, value: 30000))
         active1.items.append(FlowItem(date: now, name: "起草民事起诉状", type: .time, value: 2.5))
         
-        // 2. [紧急预警位] 蓝鲸智造 - 模拟 2 天后开庭
+        // 2. 蓝鲸智造
         let active2 = LegalCase(name: "蓝鲸智造货款纠纷",
                                 createDate: cal.date(byAdding: .day, value: -10, to: now)!,
                                 caseType: "民事",
@@ -143,7 +150,7 @@ struct ProjectListView: View {
         active2.courtLocation = "南京市鼓楼区法院第三法庭"
         modelContext.insert(active2)
 
-        // 3. [复杂非诉事项] 南京某半导体公司股权激励专项
+        // 3. 半导体专项
         let active3 = LegalCase(name: "半导体公司股权激励专项",
                                 createDate: cal.date(byAdding: .day, value: -5, to: now)!,
                                 caseType: "非诉",
@@ -154,9 +161,9 @@ struct ProjectListView: View {
         active3.items.append(FlowItem(date: now, name: "持股平台架构设计", type: .time, value: 12))
         active3.items.append(FlowItem(date: now, name: "首期服务费", type: .income, value: 80000))
 
-        // --- SECTION 2: 归档的工作 (用于测试数据分析 AnalysisView) ---
+        // --- SECTION 2: 归档的工作 (数据分析测试) ---
         
-        // 4. [25年1月南京复杂顾问案]
+        // 4. 街道办顾问案
         let arch1 = LegalCase(name: "江宁区某街道办法律顾问",
                               createDate: cal.date(from: DateComponents(year: 2025, month: 1, day: 5))!,
                               caseType: "顾问", revenueCap: 60000, costLimit: 2000)
@@ -166,7 +173,7 @@ struct ProjectListView: View {
         for i in items1 { arch1.items.append(FlowItem(date: arch1.createDate, name: i.0, type: .time, value: i.1)) }
         arch1.items.append(FlowItem(date: arch1.createDate, name: "全年顾问费", type: .income, value: 60000))
         
-        // 5. [24年南京低价批量案]
+        // 5. 电梯调解案
         let arch2 = LegalCase(name: "某小区加装电梯调解案",
                               createDate: cal.date(from: DateComponents(year: 2024, month: 6, day: 10))!,
                               caseType: "民事", revenueCap: 8000, costLimit: 1000)
@@ -176,7 +183,7 @@ struct ProjectListView: View {
         for i in items2 { arch2.items.append(FlowItem(date: arch2.createDate, name: i.0, type: .time, value: i.1)) }
         arch2.items.append(FlowItem(date: arch2.createDate, name: "调解费", type: .income, value: 8000))
         
-        // 6. [25年上海极端成本案] 成本(4.5w) > 收入(3w)
+        // 6. 上海金融处置 (成本倒挂测试)
         let arch4 = LegalCase(name: "上海某金融机构资产处置",
                               createDate: cal.date(from: DateComponents(year: 2025, month: 2, day: 10))!,
                               caseType: "非诉", revenueCap: 30000, costLimit: 5000)
@@ -189,7 +196,7 @@ struct ProjectListView: View {
         }
         arch4.items.append(FlowItem(date: arch4.createDate, name: "尽职调查工时", type: .time, value: 60))
 
-        // 7. [25年苏州标杆案] 包含奖金
+        // 7. 苏州跨境并购
         let arch5 = LegalCase(name: "苏州上市公司跨境并购案",
                               createDate: cal.date(from: DateComponents(year: 2025, month: 3, day: 15))!,
                               caseType: "非诉", revenueCap: 300000, costLimit: 20000)
@@ -199,7 +206,7 @@ struct ProjectListView: View {
         arch5.items.append(FlowItem(date: arch5.createDate, name: "交割顺利奖金", type: .income, value: 50000, incomeCategory: .bonus))
         arch5.items.append(FlowItem(date: arch5.createDate, name: "核心法律尽调", type: .time, value: 40))
         
-        try? modelContext.save() // 保存所有注入的数据
+        try? modelContext.save()
         print("✅ 律值 V15.0 融合版实战测试数据注入成功")
     }
 }
