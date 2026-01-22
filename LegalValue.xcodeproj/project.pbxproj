@@ -139,9 +139,9 @@
 				1A411CD62F213A2100845878 /* AuthenticationView.swift */,
 				1A411CD82F214B1300845878 /* SummonsParser.swift */,
 				1AD49E1E2F2225270054696B /* ScheduleViews.swift */,
+				1AD49E212F2238D80054696B /* CalendarManager.swift */,
 				1A411C982F20AAB300845878 /* Assets.xcassets */,
 				1A411C9A2F20AAB300845878 /* Preview Content */,
-				1AD49E212F2238D80054696B /* CalendarManager.swift */,
 			);
 			path = LegalValue;
 			sourceTree = "<group>";

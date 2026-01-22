@@ -2,70 +2,94 @@ import SwiftUI
 import SwiftData
 
 struct ArchivedListView: View {
-    @Query(filter: #Predicate<LegalCase> { $0.isArchived }, sort: \LegalCase.createDate, order: .reverse) private var archivedCases: [LegalCase]
-    @State private var searchText = ""
-    @Environment(\.modelContext) private var modelContext
-    @State private var showDeleteAlert = false
-    @State private var caseToDelete: LegalCase?
+    // [修复] 移除了 @Environment(\.dismiss)，因为 Push 进来自带返回按钮
     
+    @Query(filter: #Predicate<LegalCase> { $0.isArchived }, sort: \LegalCase.createDate, order: .reverse) private var archivedCases: [LegalCase]
+    
+    // 统计指标
+    var totalRealized: Double { archivedCases.reduce(0) { $0 + $1.totalIncome } }
+    var totalCap: Double { archivedCases.reduce(0) { $0 + $1.revenueCap } }
+    var count: Int { archivedCases.count }
+    var avgIncome: Double { count > 0 ? totalRealized / Double(count) : 0 }
+    
+    // [修复] 移除了 NavigationStack，直接作为子视图内容
     var body: some View {
         ZStack {
             Color(red: 0.95, green: 0.95, blue: 0.95).ignoresSafeArea()
             
-            if filteredCases.isEmpty {
-                // [新增] 统一缺省页
-                if searchText.isEmpty {
-                    ContentUnavailableView(
-                        "无归档历史",
-                        systemImage: "archivebox",
-                        description: Text("完成并结算的项目会出现在这里")
-                    )
-                } else {
-                    ContentUnavailableView.search(text: searchText)
-                }
+            if archivedCases.isEmpty {
+                ContentUnavailableView("暂无归档项目", systemImage: "archivebox", description: Text("完成的案件将显示在这里"))
             } else {
                 ScrollView {
-                    VStack(spacing: 16) {
-                        MiniStatView(cases: archivedCases, title: "历史业绩")
-                            .padding(.top, 10)
-                            .padding(.horizontal)
+                    VStack(spacing: 20) {
+                        
+                        // MARK: - 历史业绩 (同步 1+2 布局)
+                        VStack(spacing: 16) {
+                            HStack {
+                                Label("历史业绩", systemImage: "trophy.fill").font(.headline).foregroundStyle(.black)
+                                Spacer()
+                            }
+                            
+                            // 第一行：累计实收 (C位)
+                            StatCardCompact(
+                                title: "累计实收",
+                                value: "¥\(Int(totalRealized).formatted())",
+                                icon: "banknote.fill",
+                                color: .black,
+                                isFullWidth: true,
+                                trailingText: "共 \(count) 个归档案件" // [优化] 右侧显示数量
+                            )
+                            
+                            // 第二行：归档总额 & 案均实收
+                            HStack(spacing: 12) {
+                                StatCardCompact(
+                                    title: "归档总额",
+                                    value: "¥\(Int(totalCap).formatted())",
+                                    icon: "chart.bar.doc.horizontal",
+                                    color: .secondary,
+                                    isFullWidth: false
+                                )
+                                
+                                StatCardCompact(
+                                    title: "案均实收",
+                                    value: "¥\(Int(avgIncome).formatted())",
+                                    icon: "divide.circle",
+                                    color: .orange,
+                                    isFullWidth: false
+                                )
+                            }
+                        }
+                        .padding(20)
+                        .background(Color.white)
+                        .cornerRadius(20)
+                        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
+                        .padding(.horizontal)
+                        
+                        // MARK: - 列表
+                        HStack {
+                            Text("归档列表").font(.subheadline).foregroundStyle(.secondary)
+                            Spacer()
+                        }.padding(.horizontal)
                         
                         LazyVStack(spacing: 12) {
-                            ForEach(filteredCases) { c in
+                            ForEach(archivedCases) { c in
+                                // [修复] 使用 value: c 配合父级 NavigationDestination
                                 NavigationLink(value: c) {
-                                    ProjectCardView(legalCase: c).opacity(0.85)
+                                    ProjectCardView(legalCase: c)
+                                        .opacity(0.8) // 归档项目稍微淡一点
+                                        .grayscale(0.5) // 稍微置灰
                                 }
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        caseToDelete = c
-                                        showDeleteAlert = true
-                                    } label: { Label("删除记录", systemImage: "trash") }
-                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal)
+                        .padding(.bottom, 40)
                     }
-                    Color.clear.frame(height: 50)
+                    .padding(.top)
                 }
             }
         }
-        .navigationTitle("历史归档")
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索历史..."
-        )
-        .alert("确认删除？", isPresented: $showDeleteAlert) {
-            Button("删除", role: .destructive) {
-                if let c = caseToDelete { modelContext.delete(c) }
-            }
-            Button("取消", role: .cancel) {}
-        }
-        .environment(\.locale, Locale(identifier: "zh-Hans"))
-    }
-    
-    var filteredCases: [LegalCase] {
-        if searchText.isEmpty { return archivedCases }
-        return archivedCases.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        .navigationTitle("归档箱")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
