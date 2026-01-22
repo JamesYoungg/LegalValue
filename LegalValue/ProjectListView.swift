@@ -113,74 +113,102 @@ struct ProjectListView: View {
         }
     }
     
-    // MARK: - 🧪 律值全量实战测试数据 (完全保留，未删减任何一行)
+    // MARK: - 🧪 律值 V16.0 全量实战测试数据
     private func injectRealisticData() {
+        // 1. 清理旧数据
         try? modelContext.delete(model: LegalCase.self)
         try? modelContext.delete(model: FlowItem.self)
         try? modelContext.delete(model: CaseAttachment.self)
+        try? modelContext.delete(model: Hearing.self)
+        try? modelContext.delete(model: AttachmentFolder.self)
         
         let now = Date()
         let cal = Calendar.current
+        let emptyData = Data() // 模拟空文件数据
         
-        // 1. 高晟盈案
-        let active1 = LegalCase(name: "高晟盈房屋租赁合同纠纷", createDate: now, caseType: "民事", revenueCap: 150000, costLimit: 10000)
-        active1.caseNumber = ""
-        active1.courtDate = nil
-        active1.courtLocation = ""
+        // ==========================================
+        // 1. 高晟盈案 (复杂多阶段：一审胜诉 -> 二审待开庭)
+        // ==========================================
+        let active1 = LegalCase(name: "高晟盈房屋租赁合同纠纷", createDate: cal.date(byAdding: .month, value: -6, to: now)!, caseType: "民事", revenueCap: 150000, costLimit: 10000)
+        active1.caseNumber = "(2025)苏05民初1204号"
         modelContext.insert(active1)
-        active1.items.append(FlowItem(date: now, name: "预收律师费", type: .income, value: 30000))
-        active1.items.append(FlowItem(date: now, name: "起草民事起诉状", type: .time, value: 2.5))
         
-        // 2. 蓝鲸智造
-        let active2 = LegalCase(name: "蓝鲸智造货款纠纷", createDate: cal.date(byAdding: .day, value: -10, to: now)!, caseType: "民事", revenueCap: 150000, costLimit: 30000)
-        active2.caseNumber = "(2026)苏01民初888号"
-        active2.courtDate = cal.date(byAdding: .day, value: 2, to: now)
-        active2.courtLocation = "南京市鼓楼区法院第三法庭"
-        modelContext.insert(active2)
+        // 财务
+        active1.items.append(FlowItem(date: cal.date(byAdding: .month, value: -6, to: now)!, name: "一审律师费", type: .income, value: 50000))
+        active1.items.append(FlowItem(date: now, name: "二审律师费", type: .income, value: 30000))
+        active1.items.append(FlowItem(date: cal.date(byAdding: .day, value: -5, to: now)!, name: "前往苏州差旅", type: .cost, value: 450))
+        
+        // 庭审记录
+        // 一审 (过去)
+        let h1 = Hearing(date: cal.date(byAdding: .month, value: -3, to: now)!, location: "苏州市姑苏区法院", stage: .firstInstance, summary: "对方主张合同无效被驳回，我方胜诉", result: .win)
+        active1.hearings.append(h1)
+        // 二审 (未来)
+        let h2 = Hearing(date: cal.date(byAdding: .day, value: 15, to: now)!, location: "苏州市中级人民法院", stage: .secondInstance, summary: nil, result: nil)
+        active1.hearings.append(h2)
+        // 同步最新
+        active1.courtDate = h2.date
+        active1.courtLocation = h2.location
+        
+        // 附件与文件夹
+        let f1 = AttachmentFolder(name: "一审卷宗"); f1.legalCase = active1; active1.rootFolders.append(f1)
+        let att1 = CaseAttachment(name: "民事判决书.pdf", type: .general, data: emptyData); att1.folder = f1; f1.files.append(att1)
+        
+        let f2 = AttachmentFolder(name: "二审材料"); f2.legalCase = active1; active1.rootFolders.append(f2)
+        let att2 = CaseAttachment(name: "上诉状副本.pdf", type: .general, data: emptyData); att2.folder = f2; f2.files.append(att2)
+        let att3 = CaseAttachment(name: "新证据目录.docx", type: .general, data: emptyData); att3.folder = f2; f2.files.append(att3)
 
-        // 3. 半导体专项
-        let active3 = LegalCase(name: "半导体公司股权激励专项", createDate: cal.date(byAdding: .day, value: -5, to: now)!, caseType: "非诉", revenueCap: 200000, costLimit: 5000)
+        // ==========================================
+        // 2. 蓝鲸智造 (进行中：立案 -> 庭前会议)
+        // ==========================================
+        let active2 = LegalCase(name: "蓝鲸智造货款纠纷", createDate: cal.date(byAdding: .day, value: -20, to: now)!, caseType: "民事", revenueCap: 150000, costLimit: 30000)
+        active2.caseNumber = "(2026)苏01民初888号"
+        modelContext.insert(active2)
+        
+        // 庭审
+        // 庭前会议 (昨天)
+        let h3 = Hearing(date: cal.date(byAdding: .day, value: -1, to: now)!, location: "线上法庭", stage: .preTrial, summary: "双方交换证据，对方对发货单真实性无异议", result: nil)
+        active2.hearings.append(h3)
+        // 一审 (下周)
+        let h4 = Hearing(date: cal.date(byAdding: .day, value: 7, to: now)!, location: "南京市鼓楼区法院第三法庭", stage: .firstInstance)
+        active2.hearings.append(h4)
+        active2.courtDate = h4.date; active2.courtLocation = h4.location
+        
+        // 附件
+        let f3 = AttachmentFolder(name: "证据原件扫描"); f3.legalCase = active2; active2.rootFolders.append(f3)
+        f3.files.append(CaseAttachment(name: "2025年度供货合同.pdf", type: .general, data: emptyData))
+        f3.files.append(CaseAttachment(name: "12月对账单.jpg", type: .general, data: emptyData))
+        
+        // ==========================================
+        // 3. 半导体专项 (非诉：文件夹管理)
+        // ==========================================
+        let active3 = LegalCase(name: "半导体公司股权激励专项", createDate: cal.date(byAdding: .day, value: -10, to: now)!, caseType: "非诉", revenueCap: 200000, costLimit: 5000)
         modelContext.insert(active3)
         active3.items.append(FlowItem(date: now, name: "创始团队访谈", type: .time, value: 8))
-        active3.items.append(FlowItem(date: now, name: "持股平台架构设计", type: .time, value: 12))
         active3.items.append(FlowItem(date: now, name: "首期服务费", type: .income, value: 80000))
-
-        // 4. 街道办顾问案
-        let arch1 = LegalCase(name: "江宁区某街道办法律顾问", createDate: cal.date(from: DateComponents(year: 2025, month: 1, day: 5))!, caseType: "顾问", revenueCap: 60000, costLimit: 2000)
-        arch1.isArchived = true
-        modelContext.insert(arch1)
-        let items1 = [("合同合规性审查", 15.0), ("信访投诉案件研判", 8.5), ("行政执法指导", 12.0), ("专题法律讲座", 4.0), ("现场值班法律咨询", 20.0), ("紧急突发事件处置", 6.0)]
-        for i in items1 { arch1.items.append(FlowItem(date: arch1.createDate, name: i.0, type: .time, value: i.1)) }
-        arch1.items.append(FlowItem(date: arch1.createDate, name: "全年顾问费", type: .income, value: 60000))
         
-        // 5. 电梯调解案
+        let f4 = AttachmentFolder(name: "01_底稿文件"); f4.legalCase = active3; active3.rootFolders.append(f4)
+        f4.files.append(CaseAttachment(name: "访谈记录_20260115.docx", type: .general, data: emptyData))
+        
+        let f5 = AttachmentFolder(name: "02_签署版协议"); f5.legalCase = active3; active3.rootFolders.append(f5)
+        f5.files.append(CaseAttachment(name: "ESOP授予协议(张三).pdf", type: .general, data: emptyData))
+        f5.files.append(CaseAttachment(name: "ESOP授予协议(李四).pdf", type: .general, data: emptyData))
+
+        // ==========================================
+        // 4. 归档案件 (历史回顾)
+        // ==========================================
         let arch2 = LegalCase(name: "某小区加装电梯调解案", createDate: cal.date(from: DateComponents(year: 2024, month: 6, day: 10))!, caseType: "民事", revenueCap: 8000, costLimit: 1000)
         arch2.isArchived = true
         modelContext.insert(arch2)
-        let items2 = [("入户走访调解", 10.0), ("多部门联席会", 6.0), ("法律意见书起草", 4.0), ("邻里关系修复会", 5.0)]
-        for i in items2 { arch2.items.append(FlowItem(date: arch2.createDate, name: i.0, type: .time, value: i.1)) }
-        arch2.items.append(FlowItem(date: arch2.createDate, name: "调解费", type: .income, value: 8000))
         
-        // 6. 上海金融处置
-        let arch4 = LegalCase(name: "上海某金融机构资产处置", createDate: cal.date(from: DateComponents(year: 2025, month: 2, day: 10))!, caseType: "非诉", revenueCap: 30000, costLimit: 5000)
-        arch4.isArchived = true
-        modelContext.insert(arch4)
-        arch4.items.append(FlowItem(date: arch4.createDate, name: "咨询服务费", type: .income, value: 30000))
-        for _ in 1...5 {
-            arch4.items.append(FlowItem(date: arch4.createDate, name: "往返上海高铁/住宿", type: .cost, value: 4500))
-            arch4.items.append(FlowItem(date: arch4.createDate, name: "客户业务招待餐费", type: .cost, value: 4500))
-        }
-        arch4.items.append(FlowItem(date: arch4.createDate, name: "尽职调查工时", type: .time, value: 60))
-
-        // 7. 苏州跨境并购
-        let arch5 = LegalCase(name: "苏州上市公司跨境并购案", createDate: cal.date(from: DateComponents(year: 2025, month: 3, day: 15))!, caseType: "非诉", revenueCap: 300000, costLimit: 20000)
-        arch5.isArchived = true
-        modelContext.insert(arch5)
-        arch5.items.append(FlowItem(date: arch5.createDate, name: "主协议律师费", type: .income, value: 300000, incomeCategory: .fee))
-        arch5.items.append(FlowItem(date: arch5.createDate, name: "交割顺利奖金", type: .income, value: 50000, incomeCategory: .bonus))
-        arch5.items.append(FlowItem(date: arch5.createDate, name: "核心法律尽调", type: .time, value: 40))
+        let h5 = Hearing(date: cal.date(from: DateComponents(year: 2024, month: 7, day: 1))!, location: "街道调解室", stage: .preTrial, summary: "第一次协调，低层住户反对强烈", result: nil)
+        let h6 = Hearing(date: cal.date(from: DateComponents(year: 2024, month: 7, day: 15))!, location: "街道调解室", stage: .preTrial, summary: "达成补偿方案", result: .settlement)
+        arch2.hearings.append(h5); arch2.hearings.append(h6)
+        arch2.courtDate = h6.date
+        
+        arch2.items.append(FlowItem(date: arch2.createDate, name: "调解成功服务费", type: .income, value: 8000))
+        arch2.attachments.append(CaseAttachment(name: "人民调解协议书.pdf", type: .general, data: emptyData))
         
         try? modelContext.save()
-        print("✅ 律值 V15.0 实战测试数据注入成功")
+        print("✅ 律值 V16.0 深度测试数据注入成功 (含庭审/文件夹)")
     }
 }

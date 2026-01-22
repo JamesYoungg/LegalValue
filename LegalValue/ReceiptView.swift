@@ -36,6 +36,14 @@ struct ReceiptView: View {
                     // 头部 (引用下方修改后的 ReceiptHeader)
                     ReceiptHeader(legalCase: legalCase)
                     
+                    // [新增] 庭审记录模块 (插入点)
+                    if !["顾问", "非诉"].contains(legalCase.caseType) {
+                        Divider()
+                        HearingListSection(legalCase: legalCase)
+                            .background(Color.white)
+                            .padding(.bottom, 8)
+                    }
+                    
                     JaggedLine(color: paperWhite)
                     
                     VStack(spacing: 12) {

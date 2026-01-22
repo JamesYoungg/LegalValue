@@ -4,11 +4,14 @@ import SwiftData
 @main
 struct LegalValueApp: App {
     var sharedModelContainer: ModelContainer = {
+        // [修改] 添加 AttachmentFolder.self
         let schema = Schema([
             LegalCase.self,
             FlowItem.self,
             FlowTag.self,
-            CaseAttachment.self
+            CaseAttachment.self,
+            Hearing.self,
+            AttachmentFolder.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         do {
