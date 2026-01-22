@@ -27,6 +27,7 @@
 		1A411CD92F214B1300845878 /* SummonsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CD82F214B1300845878 /* SummonsParser.swift */; };
 		1A411CDB2F214B6800845878 /* AttachmentListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CDA2F214B6800845878 /* AttachmentListView.swift */; };
 		1AD49E1F2F2225270054696B /* ScheduleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E1E2F2225270054696B /* ScheduleViews.swift */; };
+		1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E212F2238D80054696B /* CalendarManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +71,8 @@
 		1A411CD82F214B1300845878 /* SummonsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SummonsParser.swift; sourceTree = "<group>"; };
 		1A411CDA2F214B6800845878 /* AttachmentListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentListView.swift; sourceTree = "<group>"; };
 		1AD49E1E2F2225270054696B /* ScheduleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViews.swift; sourceTree = "<group>"; };
+		1AD49E202F2237F30054696B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1AD49E212F2238D80054696B /* CalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,6 +123,7 @@
 		1A411C912F20AAB100845878 /* LegalValue */ = {
 			isa = PBXGroup;
 			children = (
+				1AD49E202F2237F30054696B /* Info.plist */,
 				1A411C922F20AAB100845878 /* LegalValueApp.swift */,
 				1A411CBE2F20ABFD00845878 /* LegalModels.swift */,
 				1A411CC02F20AC9E00845878 /* ReceiptView.swift */,
@@ -137,6 +141,7 @@
 				1AD49E1E2F2225270054696B /* ScheduleViews.swift */,
 				1A411C982F20AAB300845878 /* Assets.xcassets */,
 				1A411C9A2F20AAB300845878 /* Preview Content */,
+				1AD49E212F2238D80054696B /* CalendarManager.swift */,
 			);
 			path = LegalValue;
 			sourceTree = "<group>";
@@ -247,11 +252,12 @@
 			};
 			buildConfigurationList = 1A411C8A2F20AAB100845878 /* Build configuration list for PBXProject "LegalValue" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = 1A411C862F20AAB100845878;
 			productRefGroup = 1A411C902F20AAB100845878 /* Products */;
@@ -301,6 +307,7 @@
 				1A411CD72F213A2100845878 /* AuthenticationView.swift in Sources */,
 				1A411CC52F20AF5B00845878 /* EditItemSheet.swift in Sources */,
 				1A411CD92F214B1300845878 /* SummonsParser.swift in Sources */,
+				1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */,
 				1A411C932F20AAB100845878 /* LegalValueApp.swift in Sources */,
 				1A411CC92F20C21B00845878 /* MainTabView.swift in Sources */,
 				1A411CD32F20C2E500845878 /* ArchivedListView.swift in Sources */,
@@ -477,6 +484,8 @@
 				DEVELOPMENT_TEAM = JJ54N7TB8H;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LegalValue/Info.plist;
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "律值需要访问日历以同步开庭提醒";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -506,6 +515,8 @@
 				DEVELOPMENT_TEAM = JJ54N7TB8H;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LegalValue/Info.plist;
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "律值需要访问日历以同步开庭提醒";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

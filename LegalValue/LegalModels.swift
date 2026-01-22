@@ -139,12 +139,15 @@ final class Hearing {
     
     var legalCase: LegalCase?
     
+    // [新增] 用于存储系统日历事件的唯一 ID
+    var systemEventId: String?
+    
     // [关键新增] 关联附件 (一对一)
     @Relationship(deleteRule: .nullify, inverse: \CaseAttachment.hearing) var attachment: CaseAttachment?
     
     var isPast: Bool { date < Date() }
     
-    init(date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false) {
+    init(date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false, systemEventId: String? = nil) {
         self.date = date
         self.location = location
         self.stage = stage
@@ -152,6 +155,7 @@ final class Hearing {
         self.summary = summary
         self.result = result
         self.isPinned = isPinned
+        self.systemEventId = systemEventId
     }
 }
 

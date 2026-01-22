@@ -342,7 +342,15 @@ struct EventDetailPopup: View {
             ScheduleInputSheet(legalCase: event.legalCase!, event: event, parsedData: nil, tempAttachment: nil, onSave: nil)
         }
         .alert("确认删除？", isPresented: $showDeleteAlert) {
-            Button("删除", role: .destructive) { modelContext.delete(event); onClose() }
+            Button("删除", role: .destructive) {
+                // [Sync] 1. 从日历移除
+                if let sysId = event.systemEventId {
+                    CalendarManager.shared.removeEvent(identifier: sysId)
+                }
+                // 2. 从数据库删除
+                modelContext.delete(event)
+                onClose()
+            }
             Button("取消", role: .cancel) {}
         }
     }
@@ -366,6 +374,9 @@ struct ScheduleInputSheet: View {
     @State private var summary: String = ""
     @State private var result: HearingResult? = nil
     @State private var isPinned: Bool = true
+    
+    // [新增] 显式的同步开关，默认开启
+    @State private var shouldSync: Bool = true
     
     var isEditing: Bool { event != nil }
     
@@ -395,9 +406,21 @@ struct ScheduleInputSheet: View {
                     DatePicker("时间", selection: $date)
                     TextField("地点/方式", text: $location)
                 }
-                Section("管理") {
-                    Toggle(isOn: $isPinned) { Label("显示在首页卡片", systemImage: "pin.fill").foregroundStyle(.orange) }
+                
+                // [位置] 这里就是你要找的开关
+                Section("提醒与管理") {
+                    Toggle(isOn: $shouldSync) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("同步到系统日历")
+                            Text("将写入iPhone自带日历以获取提醒").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    
+                    Toggle(isOn: $isPinned) {
+                        Label("显示在首页卡片", systemImage: "pin.fill").foregroundStyle(.orange)
+                    }
                 }
+                
                 Section("记录") {
                     if type == .hearing {
                         Picker("结果", selection: $result) { Text("未出结果").tag(nil as HearingResult?); ForEach(HearingResult.allCases, id: \.self) { r in Text(r.rawValue).tag(r as HearingResult?) } }
@@ -415,11 +438,27 @@ struct ScheduleInputSheet: View {
     }
     
     func loadData() {
-        if let e = event { type = e.type; stage = e.stage; date = e.date; location = e.location; summary = e.summary ?? ""; result = e.result; isPinned = e.isPinned }
-        else if let p = parsedData { type = .hearing; if let d = p.courtTime { date = d }; if let l = p.location { location = l } }
+        if let e = event {
+            type = e.type
+            stage = e.stage
+            date = e.date
+            location = e.location
+            summary = e.summary ?? ""
+            result = e.result
+            isPinned = e.isPinned
+            // 如果已有系统ID，说明之前同步过，开关自动打开
+            shouldSync = (e.systemEventId != nil)
+        } else if let p = parsedData {
+            type = .hearing
+            if let d = p.courtTime { date = d }
+            if let l = p.location { location = l }
+            // 新识别的传票默认开启同步
+            shouldSync = true
+        }
     }
     
     func save() {
+        // 1. 构造/更新对象
         let hearingToSave: Hearing
         let cleanSummary = summary.isEmpty ? nil : summary
         
@@ -432,14 +471,9 @@ struct ScheduleInputSheet: View {
             hearingToSave = new
         }
         
-        // 处理附件关联和归档
+        // 2. 处理附件
         if let att = tempAttachment {
-            // 关联
             hearingToSave.attachment = att
-            
-            // 确保调用 autoArchiveSummons
-            // 由于 autoArchiveSummons 在 View 层级，这里我们只能手动执行归档逻辑
-            // 1. 查找或创建文件夹
             let folderName = "传票资料"
             let targetFolder: AttachmentFolder
             if let existing = legalCase.rootFolders.first(where: { $0.name == folderName }) {
@@ -450,7 +484,6 @@ struct ScheduleInputSheet: View {
                     legalCase.rootFolders.append(targetFolder)
                 }
             }
-            // 2. 绑定
             att.legalCase = legalCase
             att.folder = targetFolder
             if !legalCase.attachments.contains(where: { $0.id == att.id }) {
@@ -461,6 +494,40 @@ struct ScheduleInputSheet: View {
             }
         }
         
+        // 3. [Sync] 根据开关决定是否同步
+        Task {
+            if shouldSync {
+                let calTitle = "【\(type.rawValue)】\(legalCase.name)"
+                let calNotes = "阶段：\(stage.rawValue)\n备注：\(cleanSummary ?? "无")"
+                
+                let sysId = await CalendarManager.shared.syncEvent(
+                    title: calTitle,
+                    startDate: date,
+                    location: location,
+                    notes: calNotes,
+                    savedEventId: hearingToSave.systemEventId
+                )
+                
+                await MainActor.run {
+                    if let id = sysId { hearingToSave.systemEventId = id }
+                    finishSave()
+                }
+            } else {
+                // 如果用户关闭了开关，且之前已经同步过，应该删除系统日历事件
+                if let oldId = hearingToSave.systemEventId {
+                    CalendarManager.shared.removeEvent(identifier: oldId)
+                    await MainActor.run {
+                        hearingToSave.systemEventId = nil
+                        finishSave()
+                    }
+                } else {
+                    await MainActor.run { finishSave() }
+                }
+            }
+        }
+    }
+    
+    func finishSave() {
         try? modelContext.save()
         onSave?()
         dismiss()
