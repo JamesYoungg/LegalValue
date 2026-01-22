@@ -1,122 +1,229 @@
 import SwiftUI
 import SwiftData
 import QuickLook
+import PhotosUI
 
 struct AttachmentListView: View {
     @Bindable var legalCase: LegalCase
     @Environment(\.modelContext) private var modelContext
+    
     @State private var showFileImporter = false
+    @State private var showPhotoPicker = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var importType: AttachmentType = .general
-    @State private var showTypeSelection = false
     @State private var isParsing = false
     @State private var searchText = ""
     @State private var previewURL: URL?
+    
+    @State private var showReviewSheet = false
+    @State private var parsedData = ParsedSummonsData()
+    @State private var lastAddedAttachment: CaseAttachment? // 记录刚上传待审核的附件
 
     var body: some View {
-        List {
-            Section {
-                Button {
-                    if ["民事", "刑事", "行政", "仲裁"].contains(legalCase.caseType) { showTypeSelection = true }
-                    else { importType = .general; showFileImporter = true }
-                } label: { Label("添加附件 / 传票", systemImage: "doc.badge.plus").frame(maxWidth: .infinity) }
-            }
-            
-            if filteredAttachments.isEmpty {
-                ContentUnavailableView(searchText.isEmpty ? "暂无附件" : "未找到匹配附件", systemImage: searchText.isEmpty ? "folder" : "magnifyingglass")
-            } else {
-                ForEach(filteredAttachments) { file in
-                    HStack {
-                        Image(systemName: file.type.icon).foregroundStyle(file.type == .summons ? .orange : .blue).font(.title2)
-                        VStack(alignment: .leading) {
-                            Text(file.name).font(.headline).lineLimit(1)
-                            Text(file.createDate.formatted()).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if file.type == .summons { statusBadge(for: file) }
-                    }
-                    .contentShape(Rectangle()).onTapGesture { openFile(file) }
+        VStack(spacing: 0) {
+            // 顶部三个操作按钮
+            HStack(spacing: 12) {
+                QuickActionButton(icon: "doc.plaintext.fill", title: "PDF 传票", color: .blue) {
+                    importType = .summons; showFileImporter = true
                 }
-                .onDelete(perform: deleteAttachments)
+                QuickActionButton(icon: "photo.fill", title: "照片传票", color: .orange) {
+                    importType = .summons; showPhotoPicker = true
+                }
+                QuickActionButton(icon: "paperclip", title: "一般附件", color: .secondary) {
+                    importType = .general; showFileImporter = true
+                }
+            }
+            .padding().background(Color(uiColor: .secondarySystemBackground))
+
+            List {
+                if filteredAttachments.isEmpty {
+                    ContentUnavailableView(searchText.isEmpty ? "暂无附件" : "未找到匹配项", systemImage: "folder")
+                } else {
+                    ForEach(filteredAttachments) { file in
+                        AttachmentRow(file: file, isLatest: isLatest(file))
+                            .contentShape(Rectangle())
+                            .onTapGesture { openFile(file) }
+                    }.onDelete(perform: deleteAttachments)
+                }
             }
         }
         .navigationTitle("附件管理")
-        // [关键修改] 常驻显示 + 翻译
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文件名...")
+        .searchable(text: $searchText, prompt: "搜索...")
         .quickLookPreview($previewURL)
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first { handleImport(url: url) }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            if let item = newItem { handlePhotoSelection(item) }
         }
-        .confirmationDialog("选择类型", isPresented: $showTypeSelection) {
-            Button("📄 传票 (自动识别)") { importType = .summons; showFileImporter = true }
-            Button("📎 一般附件") { importType = .general; showFileImporter = true }
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: importType == .summons ? [.pdf] : [.item], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first { handleFileImport(url: url) }
         }
-        .environment(\.locale, Locale(identifier: "zh-Hans"))
+        .sheet(isPresented: $showReviewSheet) {
+            SummonsReviewSheet(data: $parsedData) { confirmData in
+                applyParsedData(confirmData)
+            } onCancel: {
+                // [核心逻辑] 用户点取消，物理删除该附件
+                if let attachment = lastAddedAttachment {
+                    modelContext.delete(attachment)
+                    try? modelContext.save()
+                    lastAddedAttachment = nil
+                }
+            }
+        }
+        .overlay { if isParsing { ProgressView("识别中...").padding().background(.ultraThinMaterial).cornerRadius(12) } }
     }
 
     var filteredAttachments: [CaseAttachment] {
         let sorted = legalCase.attachments.sorted(by: { $0.createDate > $1.createDate })
-        if searchText.isEmpty { return sorted }
-        return sorted.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        return searchText.isEmpty ? sorted : sorted.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+    
+    private func isLatest(_ file: CaseAttachment) -> Bool {
+        let summons = legalCase.attachments.filter { $0.type == .summons }.sorted(by: { $0.createDate > $1.createDate })
+        return file.id == summons.first?.id
     }
 
-    private func statusBadge(for file: CaseAttachment) -> some View {
-        Group {
-            let latestSummons = legalCase.attachments.filter { $0.type == .summons }.sorted(by: { $0.createDate > $1.createDate }).first
-            if file.id == latestSummons?.id {
-                Text("当前生效").font(.caption2).padding(4).background(Color.green.opacity(0.1)).foregroundStyle(.green).cornerRadius(4)
-            } else {
-                Text("历史件").font(.caption2).padding(4).background(Color.gray.opacity(0.1)).foregroundStyle(.secondary).cornerRadius(4)
+    private func handlePhotoSelection(_ item: PhotosPickerItem) {
+        isParsing = true
+        Task {
+            if let data = try? await item.loadTransferable(type: Data.self) {
+                let attachment = CaseAttachment(name: "传票照片_\(Int(Date().timeIntervalSince1970))", type: .summons, data: data)
+                legalCase.attachments.append(attachment)
+                lastAddedAttachment = attachment
+                
+                let result = await SummonsParser.shared.parseImage(data: data)
+                await MainActor.run {
+                    self.parsedData = result; self.isParsing = false; self.showReviewSheet = true; self.selectedPhotoItem = nil
+                }
             }
+        }
+    }
+
+    private func handleFileImport(url: URL) {
+        guard url.startAccessingSecurityScopedResource() else { return }
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        url.stopAccessingSecurityScopedResource()
+        
+        let attachment = CaseAttachment(name: url.lastPathComponent, type: importType, data: data)
+        legalCase.attachments.append(attachment)
+        
+        if importType == .summons {
+            lastAddedAttachment = attachment
+            isParsing = true
+            let result = SummonsParser.shared.parsePDF(data: data)
+            self.parsedData = result; self.isParsing = false; self.showReviewSheet = true
+        } else { try? modelContext.save() }
+    }
+
+    private func applyParsedData(_ data: ParsedSummonsData) {
+        withAnimation {
+            if let cn = data.caseNumber { legalCase.caseNumber = cn }
+            if let cd = data.courtTime { legalCase.courtDate = cd }
+            if let loc = data.location { legalCase.courtLocation = loc }
+            try? modelContext.save(); lastAddedAttachment = nil
         }
     }
 
     private func openFile(_ attachment: CaseAttachment) {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(attachment.name)
-        do {
-            try attachment.data.write(to: tempURL)
-            self.previewURL = tempURL
-        } catch { print("预览失败: \(error)") }
+        try? attachment.data.write(to: tempURL)
+        self.previewURL = tempURL
     }
 
     private func deleteAttachments(at offsets: IndexSet) {
-        let sorted = filteredAttachments
-        for index in offsets { modelContext.delete(sorted[index]) }
+        for index in offsets { modelContext.delete(filteredAttachments[index]) }
         try? modelContext.save()
         refreshLitigationInfo()
     }
 
-    private func handleImport(url: URL) {
-        guard url.startAccessingSecurityScopedResource() else { return }
-        defer { url.stopAccessingSecurityScopedResource() }
-        if let data = try? Data(contentsOf: url) {
-            let attachment = CaseAttachment(name: url.lastPathComponent, type: importType, data: data)
-            legalCase.attachments.append(attachment)
-            if importType == .summons {
-                isParsing = true
-                Task {
-                    let parsed = SummonsParser.shared.parse(pdfData: data)
-                    await MainActor.run {
-                        withAnimation {
-                            if let cn = parsed.caseNumber { legalCase.caseNumber = cn }
-                            if let cd = parsed.courtTime { legalCase.courtDate = cd }
-                            if let loc = parsed.location { legalCase.courtLocation = loc }
-                            isParsing = false
-                            try? modelContext.save(); legalCase.name = legalCase.name
-                        }
-                    }
-                }
-            } else { try? modelContext.save() }
-        }
-    }
-
     private func refreshLitigationInfo() {
-        let remainingSummons = legalCase.attachments.filter { $0.type == .summons }.sorted(by: { $0.createDate > $1.createDate })
-        if let latest = remainingSummons.first {
-            let parsed = SummonsParser.shared.parse(pdfData: latest.data)
-            legalCase.caseNumber = parsed.caseNumber ?? ""; legalCase.courtDate = parsed.courtTime; legalCase.courtLocation = parsed.location ?? ""
+        let remaining = legalCase.attachments.filter { $0.type == .summons }.sorted(by: { $0.createDate > $1.createDate })
+        if let latest = remaining.first {
+            let parsed = SummonsParser.shared.parsePDF(data: latest.data)
+            legalCase.caseNumber = parsed.caseNumber ?? ""
+            legalCase.courtDate = parsed.courtTime
+            legalCase.courtLocation = parsed.location ?? ""
         } else {
             legalCase.caseNumber = ""; legalCase.courtDate = nil; legalCase.courtLocation = ""
         }
         try? modelContext.save(); legalCase.name = legalCase.name
+    }
+}
+
+// MARK: - 以下是修复“Cannot find in scope”的关键子组件
+struct QuickActionButton: View {
+    let icon: String; let title: String; let color: Color; let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.title3)
+                Text(title).font(.caption).bold()
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(color.opacity(0.1)).foregroundStyle(color).cornerRadius(12)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct AttachmentRow: View {
+    let file: CaseAttachment; let isLatest: Bool
+    var body: some View {
+        HStack {
+            Image(systemName: file.type.icon).foregroundStyle(file.type == .summons ? .orange : .blue).font(.title3)
+            VStack(alignment: .leading) {
+                Text(file.name).font(.subheadline).lineLimit(1)
+                Text(file.createDate.formatted(date: .numeric, time: .shortened)).font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if file.type == .summons {
+                Text(isLatest ? "生效中" : "历史件")
+                    .font(.system(size: 9, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(isLatest ? .green.opacity(0.1) : .gray.opacity(0.1))
+                    .foregroundStyle(isLatest ? .green : .secondary).cornerRadius(4)
+            }
+        }
+    }
+}
+
+struct SummonsReviewSheet: View {
+    @Binding var data: ParsedSummonsData
+    @Environment(\.dismiss) var dismiss
+    var onConfirm: (ParsedSummonsData) -> Void
+    var onCancel: () -> Void
+    
+    @State private var useTime = false
+    @State private var tempDate = Date()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Text("案号")
+                        TextField("未识别", text: Binding(get: { data.caseNumber ?? "" }, set: { data.caseNumber = $0 }))
+                            .multilineTextAlignment(.trailing).foregroundStyle(data.caseNumber == nil ? .red : .primary)
+                    }
+                    Toggle("开庭时间", isOn: $useTime).foregroundStyle(data.courtTime == nil && !useTime ? .red : .primary)
+                    if useTime {
+                        DatePicker("确认时间", selection: $tempDate).environment(\.locale, Locale(identifier: "zh_CN"))
+                    }
+                    HStack {
+                        Text("开庭地点")
+                        TextField("未识别", text: Binding(get: { data.location ?? "" }, set: { data.location = $0 }))
+                            .multilineTextAlignment(.trailing).foregroundStyle(data.location == nil ? .red : .primary)
+                    }
+                } header: { Text("核对识别信息") }
+            }
+            .navigationTitle("识别结果确认")
+            .onAppear { if let d = data.courtTime { tempDate = d; useTime = true } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确认同步") { data.courtTime = useTime ? tempDate : nil; onConfirm(data); dismiss() }
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { onCancel(); dismiss() }
+                }
+            }
+        }
     }
 }

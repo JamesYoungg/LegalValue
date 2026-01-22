@@ -1,94 +1,59 @@
 import SwiftUI
+import SwiftData
 import PDFKit
+import PhotosUI
 
 struct AddWorkSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    
     var caseToEdit: LegalCase?
     
-    // 基础信息
     @State private var name: String = ""
     @State private var revenueCap: String = ""
     @State private var costLimit: String = ""
     @State private var selectedType: String = "民事"
     @State private var customType: String = ""
-    @State private var isCustomType = false
     @State private var note: String = ""
-    
-    // 诉讼信息
     @State private var caseNumber: String = ""
     @State private var courtDate: Date = Date()
     @State private var hasCourtDate: Bool = false
     @State private var courtLocation: String = ""
     
-    // 文件导入状态
     @State private var showFileImporter = false
+    @State private var showPhotoPicker = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var isParsing = false
     @State private var parseMessage: String? = nil
-    
-    let defaultTypes = ["民事", "刑事", "顾问", "非诉", "行政", "仲裁"]
-    
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("智能助手 (仅限识别传票)") {
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        HStack {
-                            Image(systemName: "doc.viewfinder")
-                                .font(.title2)
-                                .foregroundStyle(.white)
-                            VStack(alignment: .leading) {
-                                Text("上传传票自动识别")
-                                    .font(.headline)
-                                    .foregroundStyle(.white)
-                                Text("识别案号、时间、地点")
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.8))
-                            }
-                            Spacer()
-                            if isParsing {
-                                ProgressView().tint(.white)
-                            } else {
-                                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.5))
-                            }
-                        }
-                        .padding(8)
-                        .background(Color.blue)
-                        .cornerRadius(8)
+                Section("智能填表 (PDF 或 传票照片)") {
+                    HStack(spacing: 12) {
+                        Button { showFileImporter = true } label: {
+                            Label("PDF 传票", systemImage: "doc.plaintext").frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered)
+                        Button { showPhotoPicker = true } label: {
+                            Label("照片传票", systemImage: "photo").frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered)
                     }
-                    
-                    if let msg = parseMessage {
-                        Text(msg).font(.caption).foregroundStyle(.secondary)
-                    }
+                    if isParsing { ProgressView("AI 解析中...") }
+                    if let msg = parseMessage { Text(msg).font(.caption).foregroundStyle(.blue).bold() }
                 }
                 
                 Section("基本信息") {
-                    TextField("案件/项目名称", text: $name)
+                    TextField("案件名称", text: $name)
                     TextField("案号 (可选)", text: $caseNumber)
-                    
                     Picker("案件类型", selection: $selectedType) {
-                        ForEach(defaultTypes, id: \.self) { type in
-                            Text(type).tag(type)
-                        }
+                        ForEach(["民事", "刑事", "顾问", "非诉", "行政", "仲裁"], id: \.self) { Text($0).tag($0) }
                         Text("自定义...").tag("Custom")
-                    }
-                    .onChange(of: selectedType) { _, newValue in
-                        withAnimation { isCustomType = (newValue == "Custom") }
-                    }
-                    
-                    if isCustomType {
-                        TextField("输入自定义类型", text: $customType).foregroundStyle(.blue)
                     }
                 }
                 
-                Section("开庭/重要节点") {
+                Section("开庭节点") {
                     Toggle("已定开庭时间", isOn: $hasCourtDate.animation())
                     if hasCourtDate {
-                        DatePicker("开庭时间", selection: $courtDate, displayedComponents: [.date, .hourAndMinute])
-                            .environment(\.locale, Locale(identifier: "zh_CN"))
+                        DatePicker("开庭时间", selection: $courtDate).environment(\.locale, Locale(identifier: "zh_CN"))
                         TextField("开庭地点", text: $courtLocation)
                     }
                 }
@@ -98,95 +63,73 @@ struct AddWorkSheet: View {
                     TextField("成本红线", text: $costLimit).keyboardType(.decimalPad)
                 }
                 
-                Section("备注") {
-                    TextEditor(text: $note).frame(height: 80)
-                }
+                Section("备注") { TextEditor(text: $note).frame(height: 80) }
             }
             .navigationTitle(caseToEdit == nil ? "新建工作" : "编辑工作")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }.disabled(name.isEmpty)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.disabled(name.isEmpty) }
             }
             .onAppear { loadData() }
-            // [彻底修复处] 显式处理数组结果
-            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first {
-                        processSummonsFile(at: url)
-                    }
-                case .failure(let error):
-                    parseMessage = "读取失败: \(error.localizedDescription)"
-                }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+            .onChange(of: selectedPhotoItem) { _, it in if let it = it { handlePhoto(it) } }
+            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { res in
+                if case .success(let urls) = res, let url = urls.first { handlePDF(url) }
             }
         }
     }
-    
-    private func loadData() {
-        if let c = caseToEdit {
-            name = c.name
-            revenueCap = String(Int(c.revenueCap))
-            costLimit = String(Int(c.costLimit))
-            note = c.caseNote
-            caseNumber = c.caseNumber
-            courtLocation = c.courtLocation
-            if let date = c.courtDate {
-                hasCourtDate = true
-                courtDate = date
-            }
-            if defaultTypes.contains(c.caseType) {
-                selectedType = c.caseType
-            } else {
-                selectedType = "Custom"
-                customType = c.caseType
-                isCustomType = true
+
+    private func handlePhoto(_ item: PhotosPickerItem) {
+        isParsing = true
+        Task {
+            if let data = try? await item.loadTransferable(type: Data.self) {
+                let res = await SummonsParser.shared.parseImage(data: data)
+                await MainActor.run { applyResult(res) }
             }
         }
     }
-    
-    private func processSummonsFile(at url: URL) {
+
+    private func handlePDF(_ url: URL) {
         isParsing = true
         guard url.startAccessingSecurityScopedResource() else { return }
-        defer { url.stopAccessingSecurityScopedResource() }
-        
-        if let data = try? Data(contentsOf: url) {
-            let parsed = SummonsParser.shared.parse(pdfData: data)
-            withAnimation {
-                if let cn = parsed.caseNumber { self.caseNumber = cn }
-                if let cd = parsed.courtTime { self.hasCourtDate = true; self.courtDate = cd }
-                if let loc = parsed.location { self.courtLocation = loc }
-                parseMessage = "智能识别完成"
-                isParsing = false
-            }
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        url.stopAccessingSecurityScopedResource()
+        let res = SummonsParser.shared.parsePDF(data: data)
+        applyResult(res)
+    }
+
+    private func applyResult(_ res: ParsedSummonsData) {
+        withAnimation {
+            if let cn = res.caseNumber { self.caseNumber = cn }
+            if let cd = res.courtTime { self.hasCourtDate = true; self.courtDate = cd }
+            if let loc = res.location { self.courtLocation = loc }
+            parseMessage = "识别完成，请核对信息"
+            isParsing = false; selectedPhotoItem = nil
         }
     }
     
     private func save() {
-        let finalType = isCustomType ? customType : selectedType
-        let revenue = Double(revenueCap) ?? 0
-        let limit = Double(costLimit) ?? 0
-        
+        let finalType = (selectedType == "Custom") ? customType : selectedType
+        let rev = Double(revenueCap) ?? 0
+        let lim = Double(costLimit) ?? 0
         if let c = caseToEdit {
-            c.name = name
-            c.caseType = finalType
-            c.revenueCap = revenue
-            c.costLimit = limit
-            c.caseNote = note
-            c.caseNumber = caseNumber
-            c.courtDate = hasCourtDate ? courtDate : nil
-            c.courtLocation = courtLocation
+            c.name = name; c.caseType = finalType; c.revenueCap = rev; c.costLimit = lim
+            c.caseNote = note; c.caseNumber = caseNumber
+            c.courtDate = hasCourtDate ? courtDate : nil; c.courtLocation = courtLocation
         } else {
-            let newCase = LegalCase(name: name, caseType: finalType, revenueCap: revenue, costLimit: limit)
-            newCase.caseNumber = caseNumber
-            newCase.courtDate = hasCourtDate ? courtDate : nil
-            newCase.courtLocation = courtLocation
-            newCase.caseNote = note
-            modelContext.insert(newCase)
+            let n = LegalCase(name: name, caseType: finalType, revenueCap: rev, costLimit: lim)
+            n.caseNumber = caseNumber; n.courtDate = hasCourtDate ? courtDate : nil
+            n.courtLocation = courtLocation; n.caseNote = note; modelContext.insert(n)
         }
-        try? modelContext.save()
-        dismiss()
+        try? modelContext.save(); dismiss()
+    }
+
+    private func loadData() {
+        guard let c = caseToEdit else { return }
+        name = c.name; revenueCap = String(Int(c.revenueCap)); costLimit = String(Int(c.costLimit))
+        note = c.caseNote; caseNumber = c.caseNumber; courtLocation = c.courtLocation
+        if let d = c.courtDate { hasCourtDate = true; courtDate = d }
+        if ["民事", "刑事", "顾问", "非诉", "行政", "仲裁"].contains(c.caseType) { selectedType = c.caseType }
+        else { selectedType = "Custom"; customType = c.caseType }
     }
 }
