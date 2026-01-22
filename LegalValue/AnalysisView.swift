@@ -65,7 +65,9 @@ struct AnalysisView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Label("营收趋势", systemImage: "chart.line.uptrend.xyaxis").font(.subheadline).bold().foregroundStyle(.green)
                                     if chartData.isEmpty {
-                                        ContentUnavailableView("无数据", systemImage: "chart.xyaxis.line").frame(height: 150)
+                                        // 统一空状态
+                                        ContentUnavailableView("暂无数据", systemImage: "chart.xyaxis.line", description: Text("该周期内无记录"))
+                                            .frame(height: 150)
                                     } else {
                                         Chart(chartData) { item in
                                             AreaMark(x: .value("时间", item.label), y: .value("收入", item.income)).foregroundStyle(LinearGradient(colors: [.green.opacity(0.2), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.monotone)
@@ -76,7 +78,8 @@ struct AnalysisView: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Label("支出趋势", systemImage: "chart.line.downtrend.xyaxis").font(.subheadline).bold().foregroundStyle(.red)
                                     if chartData.isEmpty {
-                                        ContentUnavailableView("无数据", systemImage: "chart.xyaxis.line").frame(height: 150)
+                                        ContentUnavailableView("暂无数据", systemImage: "chart.xyaxis.line", description: Text("该周期内无记录"))
+                                            .frame(height: 150)
                                     } else {
                                         Chart(chartData) { item in
                                             AreaMark(x: .value("时间", item.label), y: .value("支出", item.expense)).foregroundStyle(LinearGradient(colors: [.red.opacity(0.2), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.monotone)
@@ -91,7 +94,9 @@ struct AnalysisView: View {
                                 VStack(alignment: .leading, spacing: 16) {
                                     Label("业务构成", systemImage: "chart.pie.fill").font(.headline)
                                     if caseTypeData.isEmpty {
-                                        Color.clear.frame(height: 50).overlay(Text("无数据").font(.caption).foregroundStyle(.secondary))
+                                        // 统一空状态
+                                        ContentUnavailableView("无业务记录", systemImage: "chart.pie", description: Text("添加案件后自动分析"))
+                                            .frame(height: 120)
                                     } else {
                                         HStack(alignment: .top, spacing: 20) {
                                             Chart(caseTypeData, id: \.type) { item in SectorMark(angle: .value("量", item.count), innerRadius: .ratio(0.6)).foregroundStyle(by: .value("类型", item.type)) }.frame(width: 100, height: 100).chartLegend(.hidden)
@@ -108,7 +113,9 @@ struct AnalysisView: View {
                                 VStack(alignment: .leading, spacing: 16) {
                                     Label("成本结构", systemImage: "creditcard.fill").font(.headline)
                                     if costStructureData.isEmpty {
-                                        Color.clear.frame(height: 50).overlay(Text("无支出").font(.caption).foregroundStyle(.secondary))
+                                        // 统一空状态
+                                        ContentUnavailableView("无支出记录", systemImage: "creditcard", description: Text("本期暂无成本支出"))
+                                            .frame(height: 120)
                                     } else {
                                         HStack(alignment: .top, spacing: 20) {
                                             Chart(costStructureData, id: \.name) { item in SectorMark(angle: .value("金额", item.value), innerRadius: .ratio(0.6)).foregroundStyle(by: .value("项目", item.name)) }.frame(width: 100, height: 100).chartLegend(.hidden)
@@ -127,22 +134,27 @@ struct AnalysisView: View {
                             VStack(alignment: .leading, spacing: 16) {
                                 Label("金牌项目 (本期营收)", systemImage: "crown.fill").font(.headline).foregroundStyle(.yellow)
                                 VStack(spacing: 0) {
-                                    if rankingData.revenue.isEmpty { Text("本期暂无营收").font(.caption).padding() }
-                                    ForEach(Array(rankingData.revenue.prefix(10).enumerated()), id: \.element.caseID) { index, item in
-                                        if let c = findCase(by: item.caseID) {
-                                            NavigationLink(destination: ReceiptView(legalCase: c)) {
-                                                HStack {
-                                                    Text("\(index + 1)").font(.headline).foregroundStyle(index < 3 ? .orange : .secondary).frame(width: 24)
-                                                    VStack(alignment: .leading, spacing: 2) {
-                                                        Text(item.name).font(.subheadline).bold().foregroundStyle(.primary).lineLimit(1)
-                                                        Text(c.caseType).font(.system(size: 10)).padding(.horizontal, 4).padding(.vertical, 2).background(Color.gray.opacity(0.1)).cornerRadius(4).foregroundStyle(.secondary)
-                                                    }
-                                                    Spacer()
-                                                    Text("¥\(Int(item.value))").font(.subheadline).monospaced().bold().foregroundStyle(.green)
-                                                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.gray.opacity(0.5))
-                                                }.padding(.vertical, 12).contentShape(Rectangle())
-                                            }.buttonStyle(.plain)
-                                            if index < min(rankingData.revenue.count, 10) - 1 { Divider() }
+                                    if rankingData.revenue.isEmpty {
+                                        // 统一空状态
+                                        ContentUnavailableView("暂无营收项目", systemImage: "trophy", description: Text("加油！创造更多价值"))
+                                            .frame(height: 120)
+                                    } else {
+                                        ForEach(Array(rankingData.revenue.prefix(10).enumerated()), id: \.element.caseID) { index, item in
+                                            if let c = findCase(by: item.caseID) {
+                                                NavigationLink(destination: ReceiptView(legalCase: c)) {
+                                                    HStack {
+                                                        Text("\(index + 1)").font(.headline).foregroundStyle(index < 3 ? .orange : .secondary).frame(width: 24)
+                                                        VStack(alignment: .leading, spacing: 2) {
+                                                            Text(item.name).font(.subheadline).bold().foregroundStyle(.primary).lineLimit(1)
+                                                            Text(c.caseType).font(.system(size: 10)).padding(.horizontal, 4).padding(.vertical, 2).background(Color.gray.opacity(0.1)).cornerRadius(4).foregroundStyle(.secondary)
+                                                        }
+                                                        Spacer()
+                                                        Text("¥\(Int(item.value))").font(.subheadline).monospaced().bold().foregroundStyle(.green)
+                                                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.gray.opacity(0.5))
+                                                    }.padding(.vertical, 12).contentShape(Rectangle())
+                                                }.buttonStyle(.plain)
+                                                if index < min(rankingData.revenue.count, 10) - 1 { Divider() }
+                                            }
                                         }
                                     }
                                 }

@@ -9,32 +9,46 @@ struct ArchivedListView: View {
     @State private var caseToDelete: LegalCase?
     
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if !archivedCases.isEmpty {
-                    MiniStatView(cases: archivedCases, title: "历史业绩")
-                        .padding(.top, 10)
+        ZStack {
+            Color(red: 0.95, green: 0.95, blue: 0.95).ignoresSafeArea()
+            
+            if filteredCases.isEmpty {
+                // [新增] 统一缺省页
+                if searchText.isEmpty {
+                    ContentUnavailableView(
+                        "无归档历史",
+                        systemImage: "archivebox",
+                        description: Text("完成并结算的项目会出现在这里")
+                    )
+                } else {
+                    ContentUnavailableView.search(text: searchText)
+                }
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        MiniStatView(cases: archivedCases, title: "历史业绩")
+                            .padding(.top, 10)
+                            .padding(.horizontal)
+                        
+                        LazyVStack(spacing: 12) {
+                            ForEach(filteredCases) { c in
+                                NavigationLink(value: c) {
+                                    ProjectCardView(legalCase: c).opacity(0.85)
+                                }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        caseToDelete = c
+                                        showDeleteAlert = true
+                                    } label: { Label("删除记录", systemImage: "trash") }
+                                }
+                            }
+                        }
                         .padding(.horizontal)
-                }
-                
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredCases) { c in
-                        NavigationLink(value: c) {
-                            ProjectCardView(legalCase: c).opacity(0.85)
-                        }
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                caseToDelete = c
-                                showDeleteAlert = true
-                            } label: { Label("删除记录", systemImage: "trash") }
-                        }
                     }
+                    Color.clear.frame(height: 50)
                 }
-                .padding(.horizontal)
             }
-            Color.clear.frame(height: 50)
         }
-        .background(Color(red: 0.95, green: 0.95, blue: 0.95).ignoresSafeArea())
         .navigationTitle("历史归档")
         .searchable(
             text: $searchText,

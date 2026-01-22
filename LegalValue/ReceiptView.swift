@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 import Charts
 
-// 1. 数据模型 (供图表使用)
+// MARK: - 1. 数据模型
 struct ChartData: Identifiable {
     var id = UUID()
     var name: String
@@ -11,7 +11,7 @@ struct ChartData: Identifiable {
     var color: Color
 }
 
-// 2. 主视图
+// MARK: - 2. 主视图
 struct ReceiptView: View {
     @Bindable var legalCase: LegalCase
     @Environment(\.modelContext) private var modelContext
@@ -23,6 +23,9 @@ struct ReceiptView: View {
     @State private var showDeleteItemAlert = false
     @State private var itemToDelete: FlowItem?
     
+    // [新增] 控制日程详情浮窗的状态 (状态提升到父视图)
+    @State private var selectedScheduleEvent: Hearing?
+    
     let paperWhite = Color(red: 0.95, green: 0.95, blue: 0.95)
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
     let stampRed = Color(red: 0.84, green: 0.0, blue: 0.08)
@@ -33,36 +36,43 @@ struct ReceiptView: View {
             
             ScrollView {
                 VStack(spacing: 0) {
-                    // 头部 (引用下方修改后的 ReceiptHeader)
                     ReceiptHeader(legalCase: legalCase)
                     
-                    // [新增] 庭审记录模块 (插入点)
                     if !["顾问", "非诉"].contains(legalCase.caseType) {
                         Divider()
-                        HearingListSection(legalCase: legalCase)
+                        // [修改] 传递 Binding 给子组件
+                        ScheduleListSection(legalCase: legalCase, selectedEvent: $selectedScheduleEvent)
                             .background(Color.white)
                             .padding(.bottom, 8)
                     }
                     
                     JaggedLine(color: paperWhite)
                     
-                    VStack(spacing: 12) {
-                        // 倒序排列，最新的在上面
-                        let sortedItems = legalCase.items.sorted { $0.date > $1.date }
-                        ForEach(sortedItems) { item in
-                            FlowItemRow(item: item, black: carbonBlack, red: stampRed)
-                                .contentShape(Rectangle())
-                                .onTapGesture { editingItem = item }
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        itemToDelete = item
-                                        showDeleteItemAlert = true
-                                    } label: { Label("删除", systemImage: "trash") }
-                                }
+                    let sortedItems = legalCase.items.sorted { $0.date > $1.date }
+                    if sortedItems.isEmpty {
+                        ContentUnavailableView(
+                            "暂无流水记录",
+                            systemImage: "list.bullet.clipboard",
+                            description: Text("点击下方“记一笔”开始记录工时或收支")
+                        )
+                        .padding(.top, 40)
+                    } else {
+                        VStack(spacing: 12) {
+                            ForEach(sortedItems) { item in
+                                FlowItemRow(item: item, black: carbonBlack, red: stampRed)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { editingItem = item }
+                                    .contextMenu {
+                                        Button(role: .destructive) {
+                                            itemToDelete = item
+                                            showDeleteItemAlert = true
+                                        } label: { Label("删除", systemImage: "trash") }
+                                    }
+                            }
                         }
+                        .padding(.top, 20)
+                        .padding(.bottom, 100)
                     }
-                    .padding(.top, 20)
-                    .padding(.bottom, 100)
                 }
             }
         }
@@ -84,18 +94,30 @@ struct ReceiptView: View {
                 .padding(.bottom, 20)
             }
         }
+        // [核心修复] 将浮窗 Overlay 放在最外层，确保遮盖底部按钮
+        .overlay {
+            if let event = selectedScheduleEvent {
+                ZStack {
+                    Color.black.opacity(0.4).ignoresSafeArea()
+                        .onTapGesture { withAnimation { selectedScheduleEvent = nil } }
+                    
+                    EventDetailPopup(event: event, onClose: {
+                        withAnimation { selectedScheduleEvent = nil }
+                    })
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+                .zIndex(100) // 确保层级最高
+            }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // [新增] 附件管理入口 (核心改动)
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(destination: AttachmentListView(legalCase: legalCase)) {
                     Image(systemName: "paperclip")
                         .foregroundStyle(carbonBlack)
                 }
             }
-            
-            // 原有的更多菜单
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { showEditCaseSheet = true } label: { Label("编辑工作详情", systemImage: "pencil") }
@@ -136,7 +158,7 @@ struct ReceiptView: View {
         }
     }
     
-    // CRUD
+    // MARK: - CRUD Logic
     func addItem(_ n: String, _ d: Date, _ t: ItemType, _ v: Double, _ no: String, _ cat: IncomeCategory?) {
         legalCase.items.append(FlowItem(date: d, name: n, type: t, value: v, note: no, incomeCategory: cat))
         try? modelContext.save()
@@ -154,7 +176,7 @@ struct ReceiptView: View {
     }
 }
 
-// MARK: - 3. 小票头部
+// MARK: - 3. 小票头部组件 (ReceiptHeader)
 struct ReceiptHeader: View {
     let legalCase: LegalCase
     
@@ -164,7 +186,7 @@ struct ReceiptHeader: View {
         else { return legalCase.projectedProfit }
     }
     
-    // 辅助计算
+    // 辅助计算图表数据
     func processDataLocal(items: [FlowItem]) -> [ChartData] {
         let total = items.reduce(0) { $0 + $1.value }
         guard total > 0 else { return [] }
@@ -241,21 +263,25 @@ struct ReceiptHeader: View {
             
             Divider()
             
-            // 耗时分布
+            // 耗时分布 (优化：支持空状态)
             HStack(spacing: 16) {
-                SmartPieChart(data: timeDist, colorScheme: .blue).frame(width: 80, height: 80)
-                VStack(spacing: 6) {
-                    HStack { Text("耗时分布").font(.caption).bold().foregroundStyle(.secondary); Spacer() }
-                    ChartLegendList(data: timeDist, unit: "h")
+                if timeDist.isEmpty {
+                    CompactEmptyView(title: "暂无工时", icon: "clock")
+                } else {
+                    SmartPieChart(data: timeDist, colorScheme: .blue).frame(width: 80, height: 80)
+                    VStack(spacing: 6) {
+                        HStack { Text("耗时分布").font(.caption).bold().foregroundStyle(.secondary); Spacer() }
+                        ChartLegendList(data: timeDist, unit: "h")
+                    }
                 }
             }.padding(.vertical, 4)
             
             Divider()
             
-            // 成本分布
+            // 成本分布 (优化：支持空状态)
             HStack(spacing: 16) {
                 if costDist.isEmpty {
-                    ContentUnavailableView("无成本", systemImage: "creditcard").scaleEffect(0.6).frame(height: 80)
+                    CompactEmptyView(title: "暂无支出", icon: "creditcard")
                 } else {
                     SmartPieChart(data: costDist, colorScheme: .orange).frame(width: 80, height: 80)
                     VStack(spacing: 6) {
@@ -279,7 +305,30 @@ struct ReceiptHeader: View {
     }
 }
 
-// MARK: - 4. 辅助子组件
+// MARK: - 4. 辅助子组件 (FlowItemRow, Views...)
+
+struct CompactEmptyView: View {
+    let title: String
+    let icon: String
+    
+    var body: some View {
+        HStack {
+            Spacer()
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(.gray.opacity(0.3))
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary.opacity(0.5))
+            }
+            Spacer()
+        }
+        .frame(height: 80)
+        .background(Color.gray.opacity(0.03))
+        .cornerRadius(8)
+    }
+}
 
 struct InfoBlock: View {
     let title: String; let value: String; let color: Color
@@ -297,7 +346,6 @@ struct ChartLegendList: View {
         VStack(spacing: 4) {
             ForEach(data.prefix(4)) { item in
                 HStack(spacing: 8) {
-                    // 优化：文字区域加宽到105，显示更多内容
                     Text(item.name)
                         .font(.caption2)
                         .lineLimit(1)
