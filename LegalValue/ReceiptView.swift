@@ -23,7 +23,7 @@ struct ReceiptView: View {
     @State private var showDeleteItemAlert = false
     @State private var itemToDelete: FlowItem?
     
-    // [新增] 控制日程详情浮窗的状态 (状态提升到父视图)
+    // 控制日程详情浮窗的状态
     @State private var selectedScheduleEvent: Hearing?
     
     let paperWhite = Color(red: 0.95, green: 0.95, blue: 0.95)
@@ -36,65 +36,81 @@ struct ReceiptView: View {
             
             ScrollView {
                 VStack(spacing: 0) {
+                    // 1. 头部信息卡
                     ReceiptHeader(legalCase: legalCase)
                     
+                    // 2. 日程模块
                     if !["顾问", "非诉"].contains(legalCase.caseType) {
                         Divider()
-                        // [修改] 传递 Binding 给子组件
                         ScheduleListSection(legalCase: legalCase, selectedEvent: $selectedScheduleEvent)
                             .background(Color.white)
                             .padding(.bottom, 8)
                     }
                     
+                    // 3. 分割线
                     JaggedLine(color: paperWhite)
                     
-                    let sortedItems = legalCase.items.sorted { $0.date > $1.date }
-                    if sortedItems.isEmpty {
-                        ContentUnavailableView(
-                            "暂无流水记录",
-                            systemImage: "list.bullet.clipboard",
-                            description: Text("点击下方“记一笔”开始记录工时或收支")
-                        )
-                        .padding(.top, 40)
-                    } else {
-                        VStack(spacing: 12) {
-                            ForEach(sortedItems) { item in
-                                FlowItemRow(item: item, black: carbonBlack, red: stampRed)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { editingItem = item }
-                                    .contextMenu {
-                                        Button(role: .destructive) {
-                                            itemToDelete = item
-                                            showDeleteItemAlert = true
-                                        } label: { Label("删除", systemImage: "trash") }
+                    // 4. [修改] 流水模块 (含标题栏和跟随滚动的“记一笔”)
+                    VStack(spacing: 16) {
+                        // 模块标题栏
+                        HStack {
+                            Label("流水明细", systemImage: "list.bullet.rectangle.portrait.fill")
+                                .font(.headline)
+                                .foregroundStyle(carbonBlack)
+                            
+                            Spacer()
+                            
+                            // [修改] “记一笔”按钮移到这里
+                            if !legalCase.isArchived {
+                                Button(action: { showEntrySheet = true }) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "plus.circle.fill")
+                                        Text("记一笔")
                                     }
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(carbonBlack)
+                                    .clipShape(Capsule())
+                                    .shadow(color: carbonBlack.opacity(0.2), radius: 2, x: 0, y: 1)
+                                }
                             }
                         }
-                        .padding(.top, 20)
-                        .padding(.bottom, 100)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 24)
+                        
+                        // 列表内容
+                        let sortedItems = legalCase.items.sorted { $0.date > $1.date }
+                        if sortedItems.isEmpty {
+                            ContentUnavailableView(
+                                "暂无记录",
+                                systemImage: "text.page.slash",
+                                description: Text("点击右上角按钮开始记录")
+                            )
+                            .padding(.vertical, 20)
+                        } else {
+                            VStack(spacing: 12) {
+                                ForEach(sortedItems) { item in
+                                    FlowItemRow(item: item, black: carbonBlack, red: stampRed)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { editingItem = item }
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                itemToDelete = item
+                                                showDeleteItemAlert = true
+                                            } label: { Label("删除", systemImage: "trash") }
+                                        }
+                                }
+                            }
+                            .padding(.bottom, 60)
+                        }
                     }
                 }
             }
         }
-        .overlay(alignment: .bottom) {
-            if !legalCase.isArchived {
-                Button(action: { showEntrySheet = true }) {
-                    HStack {
-                        Image(systemName: "plus")
-                        Text("记一笔")
-                            .font(.system(.headline, design: .monospaced))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-                    .background(carbonBlack)
-                    .clipShape(Capsule())
-                    .shadow(radius: 4, y: 2)
-                }
-                .padding(.bottom, 20)
-            }
-        }
-        // [核心修复] 将浮窗 Overlay 放在最外层，确保遮盖底部按钮
+        // [修改] 移除了底部的 overlay 按钮，改为页面内嵌
+        // 浮窗 Overlay (保持)
         .overlay {
             if let event = selectedScheduleEvent {
                 ZStack {
@@ -106,7 +122,7 @@ struct ReceiptView: View {
                     })
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
-                .zIndex(100) // 确保层级最高
+                .zIndex(100)
             }
         }
         .navigationTitle("")
@@ -215,10 +231,12 @@ struct ReceiptHeader: View {
             
             Divider()
             
-            // 指标区
-            HStack(spacing: 12) {
-                InfoBlock(title: "历经", value: "\(legalCase.durationDays)天", color: .gray)
-                InfoBlock(title: profitTitle, value: "¥\(Int(profitValue))", color: .green)
+            // [修改] 核心指标区：改为 2x2 Grid，加入“总成本”
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                InfoBlock(title: "历经时长", value: "\(legalCase.durationDays)天", color: .gray)
+                // [新增] 成本显示
+                InfoBlock(title: "当前成本", value: "¥\(Int(legalCase.totalCost))", color: .red)
+                InfoBlock(title: profitTitle, value: "¥\(Int(profitValue))", color: profitValue >= 0 ? .green : .red)
                 InfoBlock(title: "真实时薪", value: "¥\(Int(legalCase.realHourlyRate))", color: .purple)
             }
             
@@ -263,7 +281,7 @@ struct ReceiptHeader: View {
             
             Divider()
             
-            // 耗时分布 (优化：支持空状态)
+            // 耗时分布
             HStack(spacing: 16) {
                 if timeDist.isEmpty {
                     CompactEmptyView(title: "暂无工时", icon: "clock")
@@ -278,7 +296,7 @@ struct ReceiptHeader: View {
             
             Divider()
             
-            // 成本分布 (优化：支持空状态)
+            // 成本分布
             HStack(spacing: 16) {
                 if costDist.isEmpty {
                     CompactEmptyView(title: "暂无支出", icon: "creditcard")
@@ -305,7 +323,7 @@ struct ReceiptHeader: View {
     }
 }
 
-// MARK: - 4. 辅助子组件 (FlowItemRow, Views...)
+// MARK: - 4. 辅助子组件
 
 struct CompactEmptyView: View {
     let title: String
@@ -336,7 +354,7 @@ struct InfoBlock: View {
         VStack(spacing: 4) {
             Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(color)
-        }.frame(maxWidth: .infinity).padding(.vertical, 8).background(color.opacity(0.08)).cornerRadius(8)
+        }.frame(maxWidth: .infinity).padding(.vertical, 12).background(color.opacity(0.08)).cornerRadius(8)
     }
 }
 
