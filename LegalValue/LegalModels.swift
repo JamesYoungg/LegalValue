@@ -32,9 +32,21 @@ final class CaseAttachment {
     var createDate: Date = Date()
     var name: String
     var type: AttachmentType
+    
+    // 原始数据：开启外部存储，避免数据库索引文件过大导致查询变慢
     @Attribute(.externalStorage) var data: Data
+    
+    // 性能优化：新增缩略图字段，用于列表秒级渲染
+    @Attribute(.externalStorage) var thumbnailData: Data?
+    
     var legalCase: LegalCase?
-    init(name: String, type: AttachmentType, data: Data) { self.name = name; self.type = type; self.data = data }
+    
+    init(name: String, type: AttachmentType, data: Data, thumbnail: Data? = nil) {
+        self.name = name
+        self.type = type
+        self.data = data
+        self.thumbnailData = thumbnail
+    }
 }
 
 // MARK: - 案件实体
@@ -54,7 +66,6 @@ final class LegalCase {
     var courtDate: Date? = nil
     var courtLocation: String = ""
     
-    // 建立显式反向关联，cascade 确保删除案件时彻底清理
     @Relationship(deleteRule: .cascade, inverse: \FlowItem.legalCase) var items: [FlowItem] = []
     @Relationship(deleteRule: .cascade, inverse: \CaseAttachment.legalCase) var attachments: [CaseAttachment] = []
     
@@ -63,7 +74,7 @@ final class LegalCase {
         self.revenueCap = revenueCap; self.costLimit = costLimit; self.isArchived = isArchived
     }
     
-    // MARK: - 核心计算属性 (解决 ReceiptView, Dashboard, AnalysisView 报错)
+    // MARK: - 核心量化指标
     var totalHours: Double { items.filter { $0.type == .time }.reduce(0) { $0 + $1.value } }
     var totalCost: Double { items.filter { $0.type == .cost }.reduce(0) { $0 + $1.value } }
     var totalIncome: Double { items.filter { $0.type == .income }.reduce(0) { $0 + $1.value } }
@@ -77,7 +88,11 @@ final class LegalCase {
     }
     
     var projectedProfit: Double { revenueCap - totalCost }
+    
+    // 核心价值公式：
+    // $realHourlyRate = \frac{totalIncome - totalCost}{totalHours}$
     var realHourlyRate: Double { totalHours > 0 ? (totalIncome - totalCost) / totalHours : 0 }
+    
     var durationDays: Int { max(1, Calendar.current.dateComponents([.day], from: createDate, to: Date()).day ?? 1) }
     
     var rating: CaseRating {

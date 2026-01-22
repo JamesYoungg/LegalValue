@@ -17,11 +17,10 @@ struct AttachmentListView: View {
     
     @State private var showReviewSheet = false
     @State private var parsedData = ParsedSummonsData()
-    @State private var lastAddedAttachment: CaseAttachment? // 记录刚上传待审核的附件
+    @State private var lastAddedAttachment: CaseAttachment?
 
     var body: some View {
         VStack(spacing: 0) {
-            // 顶部三个操作按钮
             HStack(spacing: 12) {
                 QuickActionButton(icon: "doc.plaintext.fill", title: "PDF 传票", color: .blue) {
                     importType = .summons; showFileImporter = true
@@ -61,7 +60,6 @@ struct AttachmentListView: View {
             SummonsReviewSheet(data: $parsedData) { confirmData in
                 applyParsedData(confirmData)
             } onCancel: {
-                // [核心逻辑] 用户点取消，物理删除该附件
                 if let attachment = lastAddedAttachment {
                     modelContext.delete(attachment)
                     try? modelContext.save()
@@ -86,7 +84,10 @@ struct AttachmentListView: View {
         isParsing = true
         Task {
             if let data = try? await item.loadTransferable(type: Data.self) {
-                let attachment = CaseAttachment(name: "传票照片_\(Int(Date().timeIntervalSince1970))", type: .summons, data: data)
+                // 性能关键：预制作缩略图
+                let thumb = SummonsParser.shared.makeThumbnail(from: data)
+                let attachment = CaseAttachment(name: "传票照片_\(Int(Date().timeIntervalSince1970))", type: .summons, data: data, thumbnail: thumb)
+                
                 legalCase.attachments.append(attachment)
                 lastAddedAttachment = attachment
                 
@@ -103,7 +104,8 @@ struct AttachmentListView: View {
         let data = (try? Data(contentsOf: url)) ?? Data()
         url.stopAccessingSecurityScopedResource()
         
-        let attachment = CaseAttachment(name: url.lastPathComponent, type: importType, data: data)
+        let thumb = SummonsParser.shared.makeThumbnail(from: data)
+        let attachment = CaseAttachment(name: url.lastPathComponent, type: importType, data: data, thumbnail: thumb)
         legalCase.attachments.append(attachment)
         
         if importType == .summons {
@@ -149,7 +151,6 @@ struct AttachmentListView: View {
     }
 }
 
-// MARK: - 以下是修复“Cannot find in scope”的关键子组件
 struct QuickActionButton: View {
     let icon: String; let title: String; let color: Color; let action: () -> Void
     var body: some View {
@@ -169,7 +170,20 @@ struct AttachmentRow: View {
     let file: CaseAttachment; let isLatest: Bool
     var body: some View {
         HStack {
-            Image(systemName: file.type.icon).foregroundStyle(file.type == .summons ? .orange : .blue).font(.title3)
+            // 列表渲染优化：优先加载缩略图
+            if let thumb = file.thumbnailData, let uiImg = UIImage(data: thumb) {
+                Image(uiImage: uiImg)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                Image(systemName: file.type.icon)
+                    .foregroundStyle(file.type == .summons ? .orange : .blue)
+                    .font(.title3)
+                    .frame(width: 36, height: 36)
+            }
+            
             VStack(alignment: .leading) {
                 Text(file.name).font(.subheadline).lineLimit(1)
                 Text(file.createDate.formatted(date: .numeric, time: .shortened)).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -190,7 +204,6 @@ struct SummonsReviewSheet: View {
     @Environment(\.dismiss) var dismiss
     var onConfirm: (ParsedSummonsData) -> Void
     var onCancel: () -> Void
-    
     @State private var useTime = false
     @State private var tempDate = Date()
 
