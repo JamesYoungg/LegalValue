@@ -44,10 +44,10 @@ struct AnalysisView: View {
                             
                             let m = metrics
                             
-                            // 1. 资金全景 (1+4 布局)
+                            // 1. 资金与效率全景
                             VStack(spacing: 16) {
                                 HStack {
-                                    Label("资金全景", systemImage: "yensign.square.fill").font(.headline).foregroundStyle(.black)
+                                    Label("业务全景", systemImage: "yensign.square.fill").font(.headline).foregroundStyle(.black)
                                     Spacer()
                                     if selectedPeriod != .all { Text("较上期变动").font(.caption2).foregroundStyle(.secondary) }
                                 }
@@ -114,6 +114,27 @@ struct AnalysisView: View {
                                         .chartXScale(domain: intervals.current.start ... intervals.current.end)
                                     }
                                 }
+
+                                // C. 工时趋势图 (改为折线平滑图)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Label("工时投入趋势", systemImage: "clock.badge.checkmark.fill").font(.subheadline).bold().foregroundStyle(Color(hex: "475569"))
+                                    if chartData.isEmpty || chartData.allSatisfy({ $0.hours == 0 }) {
+                                        ContentUnavailableView("暂无工时记录", systemImage: "timer", description: Text("本期暂无投入工时记录")).frame(height: 150)
+                                    } else {
+                                        Chart(chartData) { item in
+                                            AreaMark(x: .value("时间", item.date), y: .value("工时", item.hours))
+                                                .foregroundStyle(LinearGradient(colors: [Color(hex: "475569").opacity(0.15), .clear], startPoint: .top, endPoint: .bottom))
+                                                .interpolationMethod(.monotone)
+                                            LineMark(x: .value("时间", item.date), y: .value("工时", item.hours))
+                                                .foregroundStyle(Color(hex: "475569"))
+                                                .interpolationMethod(.monotone)
+                                        }
+                                        .frame(height: 160)
+                                        .chartYAxis { AxisMarks(position: .leading) }
+                                        .chartXAxis { smartXAxis }
+                                        .chartXScale(domain: intervals.current.start ... intervals.current.end)
+                                    }
+                                }
                             }
                             .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
                             
@@ -140,10 +161,9 @@ struct AnalysisView: View {
                             }
                             .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
                             
-                            // [删除] 庭审足迹模块已移除
-                            
-                            // 3. 业务与成本构成
+                            // 3. 业务、工时与成本构成
                             VStack(spacing: 20) {
+                                // A. 业务构成
                                 VStack(alignment: .leading, spacing: 16) {
                                     Label("业务构成", systemImage: "chart.pie.fill").font(.headline)
                                     if caseTypeData.isEmpty {
@@ -163,7 +183,29 @@ struct AnalysisView: View {
                                         }
                                     }
                                 }.padding(20).background(Color.white).cornerRadius(16)
+
+                                // B. 工时结构 (新增)
+                                VStack(alignment: .leading, spacing: 16) {
+                                    Label("工时结构", systemImage: "timer.circle.fill").font(.headline).foregroundStyle(Color(hex: "475569"))
+                                    if hourStructureData.isEmpty {
+                                        ContentUnavailableView("无工时数据", systemImage: "timer", description: Text("记录工时后自动分析")).frame(height: 120)
+                                    } else {
+                                        HStack(alignment: .top, spacing: 20) {
+                                            Chart(hourStructureData, id: \.type) { item in
+                                                SectorMark(angle: .value("工时", item.value), innerRadius: .ratio(0.6))
+                                                    .foregroundStyle(by: .value("类型", item.type))
+                                            }.frame(width: 100, height: 100).chartLegend(.hidden)
+                                            VStack(spacing: 0) {
+                                                ForEach(Array(hourStructureData.prefix(5).enumerated()), id: \.element.type) { index, item in
+                                                    LegendRow(color: chartColor(index + 5), name: item.type, value: "\(Int(item.value))h")
+                                                    if index < min(hourStructureData.count, 5) - 1 { Divider() }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.padding(20).background(Color.white).cornerRadius(16)
                                 
+                                // C. 成本结构
                                 VStack(alignment: .leading, spacing: 16) {
                                     Label("成本结构", systemImage: "creditcard.fill").font(.headline)
                                     if costStructureData.isEmpty {
@@ -194,7 +236,6 @@ struct AnalysisView: View {
                                     } else {
                                         ForEach(Array(rankingData.revenue.prefix(5).enumerated()), id: \.element.caseID) { index, item in
                                             if let c = findCase(by: item.caseID) {
-                                                // [恢复] 加上 NavigationLink 跳转
                                                 NavigationLink(destination: ReceiptView(legalCase: c)) {
                                                     HStack {
                                                         Text("\(index + 1)")
@@ -225,15 +266,14 @@ struct AnalysisView: View {
                                                             .bold()
                                                             .foregroundStyle(.green)
                                                         
-                                                        // 箭头提示
                                                         Image(systemName: "chevron.right")
                                                             .font(.caption2)
                                                             .foregroundStyle(.gray.opacity(0.5))
                                                     }
                                                     .padding(.vertical, 12)
-                                                    .contentShape(Rectangle()) // 扩大点击区域
+                                                    .contentShape(Rectangle())
                                                 }
-                                                .buttonStyle(.plain) // [关键] 移除默认蓝色链接样式
+                                                .buttonStyle(.plain)
                                                 
                                                 if index < min(rankingData.revenue.count, 5) - 1 { Divider() }
                                             }
@@ -245,7 +285,6 @@ struct AnalysisView: View {
                         }.padding(.top)
                     }
                 } else {
-                    // 非 VIP 占位
                     VStack(spacing: 24) {
                         Spacer()
                         Image(systemName: "lock.shield.fill").font(.system(size: 80)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
@@ -290,7 +329,6 @@ struct AnalysisView: View {
         }
     }
     
-    // 辅助
     func calendarDate(month: Int) -> Date {
         var comps = DateComponents(year: selectedYear, month: month, day: 1)
         return Calendar.current.date(from: comps) ?? Date()
@@ -360,7 +398,7 @@ struct AnalysisView: View {
         return DashboardMetrics(income: inc, expense: exp, profit: prf, hours: hrs, margin: inc > 0 ? prf/inc : 0, hourlyRate: hrs > 0 ? prf/hrs : 0)
     }
     
-    struct TimeSeriesPoint: Identifiable { var id = UUID(); var date: Date; var income: Double = 0; var expense: Double = 0; var count: Int = 0 }
+    struct TimeSeriesPoint: Identifiable { var id = UUID(); var date: Date; var income: Double = 0; var expense: Double = 0; var hours: Double = 0; var count: Int = 0 }
     
     var normalizedTimeSeries: [TimeSeriesPoint] {
         let calendar = Calendar.current
@@ -377,8 +415,9 @@ struct AnalysisView: View {
             let segmentFlows = flowItems.filter { $0.date >= cursor && $0.date < next }
             let inc = segmentFlows.filter { $0.type == .income }.reduce(0) { $0 + $1.value }
             let exp = segmentFlows.filter { $0.type == .cost }.reduce(0) { $0 + $1.value }
+            let hrs = segmentFlows.filter { $0.type == .time }.reduce(0) { $0 + $1.value }
             let segmentCases = cases.filter { $0.createDate >= cursor && $0.createDate < next }
-            points.append(TimeSeriesPoint(date: cursor, income: inc, expense: exp, count: segmentCases.count))
+            points.append(TimeSeriesPoint(date: cursor, income: inc, expense: exp, hours: hrs, count: segmentCases.count))
             cursor = next
         }
         return points
@@ -406,6 +445,13 @@ struct AnalysisView: View {
         let curI = intervals.current
         let cases = allCases.filter { $0.createDate >= curI.start && $0.createDate < curI.end }
         return Dictionary(grouping: cases, by: { $0.caseType }).map { ($0, $1.count) }.sorted { $0.1 > $1.1 }
+    }
+
+    var hourStructureData: [(type: String, value: Double)] {
+        let curI = intervals.current
+        let timeItems = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end && $0.type == .time }
+        let grouped = Dictionary(grouping: timeItems, by: { $0.legalCase?.caseType ?? "其他" })
+        return grouped.map { ($0, $1.reduce(0){$0 + $1.value}) }.sorted { $0.1 > $1.1 }
     }
     
     var costStructureData: [(name: String, value: Double)] {
