@@ -30,15 +30,31 @@ struct AuthenticationView: View {
             }
         } else {
             ZStack {
+                // 背景色保持品牌深色
                 Color(red: 0.11, green: 0.11, blue: 0.12).ignoresSafeArea()
+                
                 welcomeView
                 
+                // --- 优化后的加载层：移除丑陋白框，改用毛玻璃高级材质 ---
                 if isLoggingIn {
-                    Color.black.opacity(0.5).ignoresSafeArea()
-                    ProgressView("正在连接 Apple ID...")
-                        .padding()
-                        .background(Color.white)
-                        .cornerRadius(12)
+                    ZStack {
+                        // 使用超薄材质全屏覆盖，背景若隐若现
+                        Rectangle()
+                            .fill(.ultraThinMaterial)
+                            .ignoresSafeArea()
+                        
+                        VStack(spacing: 20) {
+                            ProgressView()
+                                .controlSize(.large)
+                                .tint(.white)
+                            
+                            Text("正在开启正义之门...")
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.8))
+                                .tracking(1)
+                        }
+                    }
+                    .transition(.opacity.animation(.easeInOut))
                 }
             }
             .foregroundStyle(.white)
@@ -49,9 +65,22 @@ struct AuthenticationView: View {
         VStack(spacing: 40) {
             Spacer()
             VStack(spacing: 16) {
-                Image(systemName: "scalemass.fill").font(.system(size: 80)).foregroundStyle(.white)
-                Text("律值 LegalValue").font(.largeTitle).bold().fontDesign(.serif)
-                Text("量化你的法律价值").font(.body).foregroundStyle(.gray).tracking(4)
+                // 图标
+                Image(systemName: "scalemass.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.white)
+                
+                // 1. 修改名称：纯中文，去掉 LegalValue
+                Text("律值")
+                    .font(.largeTitle)
+                    .bold()
+                    .fontDesign(.serif)
+                
+                // 2. 修改 Slogan：更新为新文案
+                Text("计算每一秒正义的真实代价")
+                    .font(.body)
+                    .foregroundStyle(.gray)
+                    .tracking(2)
             }
             Spacer()
             VStack(spacing: 16) {
@@ -70,7 +99,10 @@ struct AuthenticationView: View {
                     .clipShape(Capsule())
                 }
                 .padding(.horizontal, 30)
-                Text("安全 · 隐私 · 便捷 (开发预览)").font(.caption).foregroundStyle(.gray.opacity(0.5))
+                
+                Text("安全 · 隐私 · 便捷 (开发预览)")
+                    .font(.caption)
+                    .foregroundStyle(.gray.opacity(0.5))
             }
             .padding(.bottom, 50)
         }
@@ -78,8 +110,9 @@ struct AuthenticationView: View {
     
     func simulateLogin() {
         withAnimation { isLoggingIn = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation {
+        // 增加平滑度感官
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            withAnimation(.spring()) {
                 isLoggingIn = false
                 session.isLoggedIn = true
             }

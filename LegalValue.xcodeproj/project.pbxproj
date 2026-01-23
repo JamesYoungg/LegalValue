@@ -485,6 +485,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LegalValue/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "律值";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "律值需要访问日历以同步开庭提醒";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "需要您的同意才能将案件小票保存至相册";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -517,6 +519,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LegalValue/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "律值";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "律值需要访问日历以同步开庭提醒";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "需要您的同意才能将案件小票保存至相册";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

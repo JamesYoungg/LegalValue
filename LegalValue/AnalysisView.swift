@@ -40,21 +40,28 @@ struct AnalysisView: View {
             ZStack {
                 Color(red: 0.96, green: 0.96, blue: 0.97).ignoresSafeArea()
                 
-                if isVIPUser {
-                    ScrollView {
+                // [核心修改] 移除 isVIPUser 拦截，所有人直接看报表
+                ScrollView {
+                    VStack(spacing: 24) {
                         reportContent
-                            .padding(.top)
-                    }
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(action: shareAsImage) {
-                                Label("导出图片", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline)
-                            }
+                        
+                        // [新增] 为免费用户展示体验版提示
+                        if !isVIPUser {
+                            Text("当前为体验模式，升级 Pro 解锁无限录入项目")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .padding(.bottom, 20)
                         }
                     }
-                } else {
-                    vipPlaceholder
+                    .padding(.top)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: shareAsImage) {
+                            Label("导出图片", systemImage: "square.and.arrow.up")
+                                .font(.subheadline)
+                        }
+                    }
                 }
             }
             .navigationTitle("数据决策")
@@ -132,7 +139,6 @@ struct AnalysisView: View {
             .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
             
             VStack(spacing: 20) {
-                // 修复点：显式将 Int 转换为 Double，解决类型不匹配报错
                 StructureSection(title: "业务构成", icon: "chart.pie.fill", data: caseTypeData.map { (type: $0.type, value: Double($0.count)) }, colorOffset: 0, unit: "单")
                 StructureSection(title: "工时结构", icon: "timer.circle.fill", data: hourStructureData, colorOffset: 5, unit: "h", themeColor: Color(hex: "475569"))
                 StructureSection(title: "成本结构", icon: "creditcard.fill", data: costStructureData.map { (type: $0.name, value: $0.value) }, colorOffset: 3, unit: "¥", themeColor: Color(hex: "1B4D3E"))

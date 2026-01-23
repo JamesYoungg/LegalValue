@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - 基础枚举
+// MARK: - 基础枚举与配置
 enum SortOption {
     case dateDesc, moneyDesc
 }
@@ -13,6 +13,10 @@ enum NavigationTarget: Hashable {
 struct ProjectListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(filter: #Predicate<LegalCase> { !$0.isArchived }, sort: \LegalCase.createDate, order: .reverse) private var activeCases: [LegalCase]
+    
+    // [检查限制逻辑]
+    @AppStorage("isVIPUser") private var isVIPUser = false
+    @Query private var totalCases: [LegalCase]
     
     @State private var navigationPath = NavigationPath()
     @State private var showAddSheet = false
@@ -36,7 +40,24 @@ struct ProjectListView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             if searchText.isEmpty {
+                                // 顶部概览组件 (此处调用 DashboardComponents.swift 中的 MiniStatView)
                                 MiniStatView(cases: activeCases, title: "进行中概览").padding(.top, 10).padding(.horizontal)
+                                
+                                // [显示免费限额进度条]
+                                if !isVIPUser {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack {
+                                            Label("免费体验额度", systemImage: "info.circle").font(.caption2).bold().foregroundStyle(.secondary)
+                                            Spacer()
+                                            Text("\(totalCases.count) / 5").font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                                        }
+                                        ProgressView(value: Double(totalCases.count), total: 5)
+                                            .tint(totalCases.count >= 4 ? .orange : .blue)
+                                            .scaleEffect(x: 1, y: 0.8)
+                                        Text("升级 Pro 专业版可解锁无限案件录入").font(.system(size: 9)).foregroundStyle(.gray.opacity(0.8))
+                                    }
+                                    .padding(12).background(Color.white).cornerRadius(12).padding(.horizontal)
+                                }
                             }
                             
                             HStack {
@@ -48,6 +69,7 @@ struct ProjectListView: View {
                                         Label("按标的金额", systemImage: "yensign.circle").tag(SortOption.moneyDesc)
                                     }
                                 } label: { Image(systemName: "arrow.up.arrow.down.circle").foregroundStyle(.black) }
+                                
                                 Button {
                                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                                     navigationPath.append(NavigationTarget.archived)
@@ -60,9 +82,10 @@ struct ProjectListView: View {
                                         ProjectCardView(legalCase: c)
                                     }
                                     .contextMenu {
+                                        Button { navigationPath.append(c) } label: { Label("详情", systemImage: "doc.text") }
                                         Button(role: .destructive) {
                                             caseToDelete = c; showDeleteAlert = true
-                                        } label: { Label("删除该案件", systemImage: "trash") }
+                                        } label: { Label("删除案件", systemImage: "trash") }
                                     }
                                 }
                             }
@@ -80,7 +103,7 @@ struct ProjectListView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button { injectRealisticData() } label: { Image(systemName: "ladybug.fill").foregroundStyle(.purple) }
+                    Button { injectRealisticData() } label: { Image(systemName: "sparkles").foregroundStyle(.purple) }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showAddSheet = true } label: { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.black) }
@@ -100,43 +123,59 @@ struct ProjectListView: View {
         return list.sorted { sortOption == .dateDesc ? $0.createDate > $1.createDate : $0.revenueCap > $1.revenueCap }
     }
     
+    // MARK: - 补偿性测试数据注入 (已修复参数顺序)
     private func injectRealisticData() {
         try? modelContext.delete(model: LegalCase.self)
         try? modelContext.delete(model: FlowItem.self)
-        try? modelContext.delete(model: Hearing.self)
+        try? modelContext.save()
+
         let calendar = Calendar.current
-        let today = Date()
+        let now = Date()
         
-        func parseDate(_ str: String) -> Date {
-            let f = DateFormatter()
-            f.dateFormat = "yyyy-MM-dd HH:mm"
-            return f.date(from: str) ?? Date()
-        }
-        
-        func createCase(name: String, type: String, fee: Double, startDate: String, isArchived: Bool) {
-            let start = parseDate(startDate)
-            let c = LegalCase(name: name, createDate: start, caseType: type, revenueCap: fee, costLimit: fee * 0.2, isArchived: isArchived)
-            c.caseNumber = "(2025) 苏01 民初 \(Int.random(in: 1000...9999))号"
+        func createFullCase(name: String, type: String, fee: Double, dateStr: String, items: [(String, ItemType, Double, Int)], hearings: [(Date, String)]) {
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+            let date = f.date(from: dateStr) ?? now
+            let c = LegalCase(name: name, createDate: date, caseType: type, revenueCap: fee, costLimit: fee * 0.1)
+            c.caseNumber = "(2025) 苏0\(Int.random(in: 1...9)) 民初 \(Int.random(in: 1000...9000))号"
             modelContext.insert(c)
             
-            let future = calendar.date(byAdding: .day, value: Int.random(in: 1...15), to: today)!
-            c.hearings.append(Hearing(date: future, location: "南京中院 \(Int.random(in: 1...20))法庭", type: .hearing, summary: "重要开庭，需带卷宗", isPinned: true))
+            // 注入流水 (修复参数顺序：date 必须在 name 前面)
+            for (itemName, iType, val, offset) in items {
+                let itemDate = calendar.date(byAdding: .day, value: offset, to: date)!
+                let item = FlowItem(date: itemDate, name: itemName, type: iType, value: val) // [已修复]
+                item.legalCase = c
+                modelContext.insert(item)
+            }
+            
+            // 注入日程
+            for (hDate, loc) in hearings {
+                let h = Hearing(date: hDate, location: loc, type: .hearing, summary: "开庭准备")
+                h.legalCase = c
+                modelContext.insert(h)
+            }
         }
-        
-        createCase(name: "河西某大厦建筑纠纷", type: "民事", fee: 150000, startDate: "2025-01-05 10:00", isArchived: false)
-        createCase(name: "李某诉某银行借贷合同", type: "商事", fee: 40000, startDate: "2025-01-18 09:00", isArchived: false)
-        createCase(name: "王某刑事辩护案", type: "刑事", fee: 30000, startDate: "2025-02-10 14:00", isArchived: false)
-        
+
+        createFullCase(name: "河西某大厦建设工程合同纠纷", type: "民事", fee: 450000, dateStr: "2025-01-05",
+                       items: [("首笔律师费", .income, 150000, 1), ("阅卷工时", .time, 5.5, 2), ("差旅费", .cost, 1200, 3)],
+                       hearings: [(calendar.date(byAdding: .day, value: 3, to: now)!, "南京市建邺区法院第 12 法庭")])
+
+        createFullCase(name: "张某非法集资案辩护", type: "刑事", fee: 80000, dateStr: "2025-01-10",
+                       items: [("全额代理费", .income, 80000, 1), ("看守所会见", .time, 3.0, 5)],
+                       hearings: [(calendar.date(byAdding: .day, value: 1, to: now)!, "南京市看守所会见室")])
+
+        createFullCase(name: "某半导体公司 2025 年度顾问", type: "顾问", fee: 120000, dateStr: "2025-01-01",
+                       items: [("第一季度顾问费", .income, 30000, 2), ("合同审查", .time, 2.0, 10)],
+                       hearings: [])
+
         try? modelContext.save()
     }
 }
 
-// MARK: - 项目卡片
+// MARK: - 项目卡片 (已修复内部逻辑)
 struct ProjectCardView: View {
     let legalCase: LegalCase
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
     
-    // 筛选未来一周内的日程
     var upcomingEvents: [Hearing] {
         let now = Date()
         let oneWeekLater = Calendar.current.date(byAdding: .day, value: 7, to: now)!
@@ -144,135 +183,65 @@ struct ProjectCardView: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            headerSection
-            
-            Divider()
-            
-            // 拆分复杂部分：急办日程
-            if !upcomingEvents.isEmpty {
-                urgentEventsList
-            }
-            
-            // 拆分复杂部分：近期流水
-            if !legalCase.items.isEmpty {
-                recentItemsList
-            }
-        }
-        .padding(16)
-        .background(Color.white)
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 3)
-    }
-    
-    // MARK: - 子视图拆解 (解决编译器超时报错)
-    
-    private var headerSection: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(legalCase.name).font(.headline).fontWeight(.bold).lineLimit(1).foregroundStyle(.primary)
-                if !legalCase.caseNumber.isEmpty {
-                    Text(legalCase.caseNumber).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                
-                HStack(spacing: 8) {
-                    TagView(text: legalCase.caseType, color: tagColor(for: legalCase.caseType))
-                    
-                    let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: legalCase.createDate), to: Calendar.current.startOfDay(for: Date())).day ?? 0
-                    
-                    Group {
-                        Text("接案日期: ") + Text(legalCase.createDate.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day())).bold()
-                        Text(" · ")
-                        Text("已历时: ") + Text("\(days)天").bold()
-                    }
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("¥\(Int(legalCase.revenueCap).formatted())").font(.subheadline).bold().monospaced()
-                // 实收：改为红色 (红盈)
-                Text(legalCase.totalIncome > 0 ? "实收¥\(Int(legalCase.totalIncome))" : "暂无回款").font(.caption2).monospaced().foregroundStyle(legalCase.totalIncome > 0 ? .red : .secondary)
-            }
-        }
-        .padding(.bottom, 4)
-    }
-    
-    private var urgentEventsList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(upcomingEvents.enumerated()), id: \.element.id) { index, event in
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(event.date.formatted(.dateTime.month().day().hour().minute()))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        
-                        HStack(spacing: 4) {
-                            Image(systemName: event.type.icon)
-                            Text(event.type.rawValue)
-                        }.font(.system(size: 9, weight: .bold))
-                        
-                        Spacer()
-                        
-                        let daysRemaining = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: event.date)).day ?? 0
-                        Text(daysRemaining == 0 ? "就在今天" : "\(daysRemaining)天后")
-                            .font(.system(size: 8, weight: .black))
+                    Text(legalCase.name).font(.headline).fontWeight(.bold).lineLimit(1).foregroundStyle(.primary)
+                    if !legalCase.caseNumber.isEmpty {
+                        Text(legalCase.caseNumber).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    
-                    HStack(alignment: .top, spacing: 4) {
-                        Image(systemName: "mappin.and.ellipse")
-                        Text(event.location.isEmpty ? "地点未明确" : event.location)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        TagView(text: legalCase.caseType, color: tagColor(for: legalCase.caseType))
+                        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: legalCase.createDate), to: Calendar.current.startOfDay(for: Date())).day ?? 0
+                        Text("已历时 \(days) 天").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(
-                    LinearGradient(
-                        colors: [Color.red.opacity(max(0.1, 0.2 - Double(index) * 0.05)), Color.red.opacity(0.04)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .cornerRadius(8)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("¥\(Int(legalCase.revenueCap).formatted())").font(.subheadline).bold().monospaced()
+                    Text(legalCase.totalIncome > 0 ? "已收¥\(Int(legalCase.totalIncome))" : "等待回款").font(.system(size: 9)).bold().foregroundStyle(legalCase.totalIncome > 0 ? .red : .gray)
+                }
+            }
+            
+            if !upcomingEvents.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(upcomingEvents.prefix(2)) { event in
+                        HStack {
+                            Circle().fill(.red).frame(width: 4, height: 4)
+                            Text(event.date.formatted(.dateTime.month().day().hour().minute())).font(.system(size: 10, weight: .bold, design: .monospaced))
+                            Text(event.location).font(.system(size: 10)).lineLimit(1)
+                            Spacer()
+                            Text("开庭").font(.system(size: 9, weight: .black)).padding(.horizontal, 4).background(.red.opacity(0.1)).foregroundStyle(.red).cornerRadius(2)
+                        }
+                        .padding(8).background(Color.red.opacity(0.03)).cornerRadius(6)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            
+            if !legalCase.items.isEmpty {
+                Divider().opacity(0.5)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(legalCase.items.sorted { $0.date > $1.date }.prefix(2).enumerated()), id: \.element.id) { idx, item in
+                        HStack {
+                            Image(systemName: item.type == .time ? "clock" : (item.type == .income ? "yensign.circle" : "creditcard")).font(.system(size: 9))
+                            Text(item.name).font(.system(size: 10)).lineLimit(1)
+                            Spacer()
+                            Text(getValueStr(item)).font(.system(size: 10, design: .monospaced)).bold()
+                        }
+                        .foregroundStyle(.secondary).opacity(idx == 0 ? 1 : 0.5)
+                    }
+                }
             }
         }
-        .padding(.vertical, 4)
-    }
-    
-    private var recentItemsList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !upcomingEvents.isEmpty { Divider().opacity(0.5) }
-            ForEach(Array(legalCase.items.sorted { $0.date > $1.date }.prefix(3).enumerated()), id: \.element.id) { idx, item in
-                HStack {
-                    Image(systemName: getIcon(for: item.type)).font(.caption2)
-                    Text(item.name).font(.caption).lineLimit(1)
-                    Spacer()
-                    Text(getValueStr(item)).font(.caption2).monospaced().foregroundStyle(getColor(for: item.type))
-                }
-                .foregroundStyle(carbonBlack).opacity(idx == 0 ? 1.0 : (idx == 1 ? 0.6 : 0.3))
-            }
-        }
-        .padding(.top, 4)
-    }
-    
-    // MARK: - 辅助逻辑
-    
-    func getIcon(for type: ItemType) -> String {
-        switch type { case .time: return "clock"; case .cost: return "creditcard"; case .income: return "yensign.circle" }
+        .padding(16).background(Color.white).cornerRadius(16).shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
     }
     
     func getValueStr(_ item: FlowItem) -> String {
-        switch item.type { case .time: return "\(String(format: "%.1f", item.value))h"; case .cost: return "-¥\(Int(item.value))"; case .income: return "+¥\(Int(item.value))" }
-    }
-    
-    // 收入红，支出绿
-    func getColor(for type: ItemType) -> Color {
-        switch type {
-        case .time: return .primary
-        case .cost: return Color(hex: "1B4D3E")
-        case .income: return .red
+        switch item.type {
+        case .time: return "\(item.value)h"
+        case .cost: return "-¥\(Int(item.value))"
+        case .income: return "+¥\(Int(item.value))"
         }
     }
     
@@ -286,5 +255,7 @@ struct ProjectCardView: View {
 
 struct TagView: View {
     let text: String; let color: Color
-    var body: some View { Text(text).font(.system(size: 10, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 3).background(color.opacity(0.1)).foregroundStyle(color).cornerRadius(4) }
+    var body: some View {
+        Text(text).font(.system(size: 9, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.1)).foregroundStyle(color).cornerRadius(4)
+    }
 }
