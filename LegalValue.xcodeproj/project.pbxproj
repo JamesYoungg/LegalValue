@@ -28,6 +28,7 @@
 		1A411CDB2F214B6800845878 /* AttachmentListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CDA2F214B6800845878 /* AttachmentListView.swift */; };
 		1AD49E1F2F2225270054696B /* ScheduleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E1E2F2225270054696B /* ScheduleViews.swift */; };
 		1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E212F2238D80054696B /* CalendarManager.swift */; };
+		1AD49E262F2398020054696B /* DailyWisdomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E252F2398020054696B /* DailyWisdomView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +74,7 @@
 		1AD49E1E2F2225270054696B /* ScheduleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViews.swift; sourceTree = "<group>"; };
 		1AD49E202F2237F30054696B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1AD49E212F2238D80054696B /* CalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarManager.swift; sourceTree = "<group>"; };
+		1AD49E252F2398020054696B /* DailyWisdomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyWisdomView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +142,7 @@
 				1A411CD82F214B1300845878 /* SummonsParser.swift */,
 				1AD49E1E2F2225270054696B /* ScheduleViews.swift */,
 				1AD49E212F2238D80054696B /* CalendarManager.swift */,
+				1AD49E252F2398020054696B /* DailyWisdomView.swift */,
 				1A411C982F20AAB300845878 /* Assets.xcassets */,
 				1A411C9A2F20AAB300845878 /* Preview Content */,
 			);
@@ -318,6 +321,7 @@
 				1A411CD12F20C2D200845878 /* ProfileView.swift in Sources */,
 				1A411CD52F20F8F100845878 /* AnalysisView.swift in Sources */,
 				1A411CC12F20AC9E00845878 /* ReceiptView.swift in Sources */,
+				1AD49E262F2398020054696B /* DailyWisdomView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -12,6 +12,9 @@ struct AddWorkSheet: View {
     @AppStorage("isVIPUser") private var isVIPUser = false
     @State private var showLimitAlert = false
     
+    // ✨ [新增] 读取配置的比例
+    @AppStorage("commissionRate") private var commissionRate: Double = 0.0
+    
     var caseToEdit: LegalCase?
     
     @State private var name: String = ""
@@ -154,10 +157,31 @@ struct AddWorkSheet: View {
             c.caseNote = note; c.caseNumber = caseNumber
             c.courtDate = hasCourtDate ? courtDate : nil; c.courtLocation = courtLocation
         } else {
+            // MARK: - 新建逻辑
             let n = LegalCase(name: name, caseType: finalType, revenueCap: rev, costLimit: lim)
             n.caseNumber = caseNumber; n.courtDate = hasCourtDate ? courtDate : nil
             n.courtLocation = courtLocation; n.caseNote = note
             modelContext.insert(n)
+            
+            // ✨ [核心功能] 自动预提律所抽成
+            if commissionRate > 0 && rev > 0 {
+                let deduction = rev * commissionRate
+                let ratePercent = Int(commissionRate * 100)
+                
+                let costItem = FlowItem(
+                    date: Date(), // 记在当前
+                    name: "律所管理费(预提)",
+                    type: .cost,
+                    value: deduction,
+                    note: "自动生成：按合同额 ¥\(Int(rev)) 的 \(ratePercent)% 预提"
+                )
+                
+                // 建立关联
+                costItem.legalCase = n
+                modelContext.insert(costItem)
+                // 确保 SwiftData 关联正确
+                n.items.append(costItem)
+            }
         }
         try? modelContext.save(); dismiss()
     }

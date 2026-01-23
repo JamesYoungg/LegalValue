@@ -8,7 +8,11 @@ struct ProfileView: View {
     @AppStorage("userMotto") private var userMotto = "受人之托，忠人之事"
     @AppStorage("isVIPUser") private var isVIPUser = false
     
+    // ✨ [新增] 存储律所抽成比例 (0.0 ~ 1.0)
+    @AppStorage("commissionRate") private var commissionRate: Double = 0.0
+    
     @State private var showEditSheet = false
+    @State private var showCommissionSheet = false // ✨ [新增] 控制弹窗
     
     // 视觉常量
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
@@ -44,6 +48,18 @@ struct ProfileView: View {
                             
                             Divider().padding(.leading, 50)
                             
+                            // ✨ [新增] 律所管理费配置入口
+                            MenuRow(
+                                icon: "building.columns.fill",
+                                title: "律所管理费配置",
+                                value: commissionRate > 0 ? "\(Int(commissionRate * 100))%" : "未设置",
+                                color: Color(red: 0.8, green: 0.2, blue: 0.2) // 醒目深红
+                            ) {
+                                showCommissionSheet = true
+                            }
+                            
+                            Divider().padding(.leading, 50)
+                            
                             MenuRow(icon: "icloud.fill", title: "数据同步", value: "已开启", color: .blue)
                             Divider().padding(.leading, 50)
                             
@@ -59,7 +75,7 @@ struct ProfileView: View {
                         
                         // 3. 底部版本信息
                         VStack(spacing: 6) {
-                            Text("律值 LegalValue v13.1").font(.caption).bold()
+                            Text("律值 LegalValue v13.2").font(.caption).bold()
                             Text("Designed for Independent Lawyers").font(.caption2)
                         }
                         .foregroundStyle(.secondary)
@@ -86,14 +102,15 @@ struct ProfileView: View {
                 )
                 .presentationDetents([.medium])
             }
+            // ✨ [新增] 管理费设置弹窗
+            .sheet(isPresented: $showCommissionSheet) {
+                CommissionSettingSheet(rate: $commissionRate)
+                    .presentationDetents([.height(300)])
+            }
         }
     }
 }
 
-// MARK: - 其余子组件 (保持不变)
-// BusinessCardView, MenuRow, EditProfileSheet 代码与原先一致，此处略
-
-// (BusinessCardView, MenuRow, EditProfileSheet 保持不变...)
 // MARK: - 子组件：名片视图
 struct BusinessCardView: View {
     let name: String
@@ -182,6 +199,54 @@ struct EditProfileSheet: View {
             }
             .navigationTitle("编辑资料").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+    }
+}
+
+// ✨ [新增] 独立的设置小弹窗组件
+struct CommissionSettingSheet: View {
+    @Binding var rate: Double
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 30) {
+                VStack(spacing: 10) {
+                    Text("自动预提比例")
+                        .font(.headline)
+                    Text("新建案件时，将按此比例自动生成一笔“律所管理费”支出记录。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                }
+                .padding(.top, 20)
+                
+                VStack(spacing: 10) {
+                    Text("\(Int(rate * 100))%")
+                        .font(.system(size: 48, weight: .bold, design: .rounded))
+                        .foregroundStyle(.blue)
+                    
+                    Slider(value: $rate, in: 0...0.5, step: 0.01) {
+                        Text("比例")
+                    } minimumValueLabel: {
+                        Text("0%")
+                    } maximumValueLabel: {
+                        Text("50%")
+                    }
+                    .tint(.blue)
+                    .padding(.horizontal, 40)
+                }
+                
+                Spacer()
+            }
+            .navigationTitle("财务配置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
         }
     }
 }

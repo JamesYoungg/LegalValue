@@ -40,6 +40,10 @@ struct ProjectListView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             if searchText.isEmpty {
+                                // ✨ [新增] 插入在这里！
+                                DailyWisdomView()
+                                    .padding(.horizontal)
+                                    .padding(.top, 10)
                                 // 顶部概览组件 (此处调用 DashboardComponents.swift 中的 MiniStatView)
                                 MiniStatView(cases: activeCases, title: "进行中概览").padding(.top, 10).padding(.horizontal)
                                 
