@@ -17,7 +17,6 @@ struct AnalysisView: View {
     
     @Query private var allCases: [LegalCase]
     @Query private var allFlowItems: [FlowItem]
-    // [删除] 移除了 allHearings 查询，因为庭审足迹模块已删除
     
     enum PeriodType: String, CaseIterable {
         case all = "全部", year = "年度", quarter = "季度", month = "月度"
@@ -27,6 +26,10 @@ struct AnalysisView: View {
     @State private var selectedYear: Int = Calendar.current.component(.year, from: Date())
     @State private var selectedQuarter: Int = (Calendar.current.component(.month, from: Date()) - 1) / 3 + 1
     @State private var selectedMonth: Int = Calendar.current.component(.month, from: Date())
+    
+    // 导出相关状态
+    @State private var exportedImage: UIImage?
+    @State private var isSharing = false
     
     let years = Array(2023...2030).reversed()
     let quarters = [1, 2, 3, 4]
@@ -39,270 +42,161 @@ struct AnalysisView: View {
                 
                 if isVIPUser {
                     ScrollView {
-                        VStack(spacing: 24) {
-                            filterSection
-                            
-                            let m = metrics
-                            
-                            // 1. 资金与效率全景
-                            VStack(spacing: 16) {
-                                HStack {
-                                    Label("业务全景", systemImage: "yensign.square.fill").font(.headline).foregroundStyle(.black)
-                                    Spacer()
-                                    if selectedPeriod != .all { Text("较上期变动").font(.caption2).foregroundStyle(.secondary) }
-                                }
-                                
-                                // 第一行：业绩总额
-                                StatCard(
-                                    title: "业绩总额",
-                                    value: "¥\(Int(m.current.income).formatted())",
-                                    icon: "chart.bar.fill",
-                                    color: .black,
-                                    growth: m.growth.income,
-                                    showGrowth: selectedPeriod != .all,
-                                    isFullWidth: true
-                                )
-                                
-                                // 下方：2x2 网格
-                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                                    StatCard(title: "净利润", value: "¥\(Int(m.current.profit).formatted())", icon: "banknote", color: m.current.profit >= 0 ? Color(hex: "1B4D3E") : .red, growth: m.growth.profit, showGrowth: selectedPeriod != .all)
-                                    StatCard(title: "总支出", value: "¥\(Int(m.current.expense).formatted())", icon: "arrow.down.square", color: Color(hex: "C0392B"), growth: m.growth.expense, showGrowth: selectedPeriod != .all, inverseGrowthColor: true)
-                                    StatCard(title: "工时投入", value: "\(Int(m.current.hours))h", icon: "clock", color: Color(hex: "475569"), growth: m.growth.hours, showGrowth: selectedPeriod != .all)
-                                    StatCard(title: "平均时薪", value: "¥\(Int(m.current.hourlyRate))", icon: "hourglass", color: Color(hex: "475569"), growth: m.growth.hourlyRate, showGrowth: selectedPeriod != .all)
-                                }
-                                
-                                Divider().padding(.vertical, 8)
-                                
-                                // A. 营收趋势图
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Label("营收趋势", systemImage: "chart.line.uptrend.xyaxis").font(.subheadline).bold().foregroundStyle(.black)
-                                    if chartData.isEmpty {
-                                        ContentUnavailableView("暂无数据", systemImage: "chart.xyaxis.line", description: Text("该周期内无记录")).frame(height: 150)
-                                    } else {
-                                        Chart(chartData) { item in
-                                            AreaMark(x: .value("时间", item.date), y: .value("收入", item.income))
-                                                .foregroundStyle(LinearGradient(colors: [.black.opacity(0.1), .clear], startPoint: .top, endPoint: .bottom))
-                                                .interpolationMethod(.monotone)
-                                            LineMark(x: .value("时间", item.date), y: .value("收入", item.income))
-                                                .foregroundStyle(.black)
-                                                .interpolationMethod(.monotone)
-                                        }
-                                        .frame(height: 160)
-                                        .chartYAxis { AxisMarks(position: .leading) }
-                                        .chartXAxis { smartXAxis }
-                                        .chartXScale(domain: intervals.current.start ... intervals.current.end)
-                                    }
-                                }
-                                
-                                // B. 支出趋势图
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Label("支出趋势", systemImage: "chart.line.downtrend.xyaxis").font(.subheadline).bold().foregroundStyle(.secondary)
-                                    if chartData.isEmpty {
-                                        ContentUnavailableView("暂无数据", systemImage: "chart.xyaxis.line", description: Text("该周期内无记录")).frame(height: 150)
-                                    } else {
-                                        Chart(chartData) { item in
-                                            AreaMark(x: .value("时间", item.date), y: .value("支出", item.expense))
-                                                .foregroundStyle(LinearGradient(colors: [.gray.opacity(0.2), .clear], startPoint: .top, endPoint: .bottom))
-                                                .interpolationMethod(.monotone)
-                                            LineMark(x: .value("时间", item.date), y: .value("支出", item.expense))
-                                                .foregroundStyle(.gray)
-                                                .interpolationMethod(.monotone)
-                                        }
-                                        .frame(height: 160)
-                                        .chartYAxis { AxisMarks(position: .leading) }
-                                        .chartXAxis { smartXAxis }
-                                        .chartXScale(domain: intervals.current.start ... intervals.current.end)
-                                    }
-                                }
-
-                                // C. 工时趋势图 (改为折线平滑图)
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Label("工时投入趋势", systemImage: "clock.badge.checkmark.fill").font(.subheadline).bold().foregroundStyle(Color(hex: "475569"))
-                                    if chartData.isEmpty || chartData.allSatisfy({ $0.hours == 0 }) {
-                                        ContentUnavailableView("暂无工时记录", systemImage: "timer", description: Text("本期暂无投入工时记录")).frame(height: 150)
-                                    } else {
-                                        Chart(chartData) { item in
-                                            AreaMark(x: .value("时间", item.date), y: .value("工时", item.hours))
-                                                .foregroundStyle(LinearGradient(colors: [Color(hex: "475569").opacity(0.15), .clear], startPoint: .top, endPoint: .bottom))
-                                                .interpolationMethod(.monotone)
-                                            LineMark(x: .value("时间", item.date), y: .value("工时", item.hours))
-                                                .foregroundStyle(Color(hex: "475569"))
-                                                .interpolationMethod(.monotone)
-                                        }
-                                        .frame(height: 160)
-                                        .chartYAxis { AxisMarks(position: .leading) }
-                                        .chartXAxis { smartXAxis }
-                                        .chartXScale(domain: intervals.current.start ... intervals.current.end)
-                                    }
-                                }
+                        reportContent
+                            .padding(.top)
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(action: shareAsImage) {
+                                Label("导出图片", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline)
                             }
-                            .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
-                            
-                            // 2. 工作热力 (接案量)
-                            VStack(alignment: .leading, spacing: 16) {
-                                Label("工作热力 (接案量)", systemImage: "flame.fill").font(.headline).foregroundStyle(.orange)
-                                if workHeatmapData.isEmpty {
-                                    ContentUnavailableView("无接案记录", systemImage: "doc.append", description: Text("添加案件后显示")).frame(height: 120)
-                                } else {
-                                    Chart(workHeatmapData, id: \.date) { item in
-                                        AreaMark(x: .value("时间", item.date), y: .value("数量", item.count))
-                                            .interpolationMethod(.catmullRom)
-                                            .foregroundStyle(LinearGradient(colors: [.orange, .red.opacity(0.8)], startPoint: .top, endPoint: .bottom))
-                                        LineMark(x: .value("时间", item.date), y: .value("数量", item.count))
-                                            .interpolationMethod(.catmullRom)
-                                            .foregroundStyle(.orange)
-                                            .lineStyle(StrokeStyle(lineWidth: 2))
-                                    }
-                                    .frame(height: 160)
-                                    .padding(.horizontal, 5)
-                                    .chartXAxis { smartXAxis }
-                                    .chartXScale(domain: intervals.current.start ... intervals.current.end)
-                                }
-                            }
-                            .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
-                            
-                            // 3. 业务、工时与成本构成
-                            VStack(spacing: 20) {
-                                // A. 业务构成
-                                VStack(alignment: .leading, spacing: 16) {
-                                    Label("业务构成", systemImage: "chart.pie.fill").font(.headline)
-                                    if caseTypeData.isEmpty {
-                                        ContentUnavailableView("无业务记录", systemImage: "chart.pie", description: Text("添加案件后自动分析")).frame(height: 120)
-                                    } else {
-                                        HStack(alignment: .top, spacing: 20) {
-                                            Chart(caseTypeData, id: \.type) { item in
-                                                SectorMark(angle: .value("量", item.count), innerRadius: .ratio(0.6))
-                                                    .foregroundStyle(by: .value("类型", item.type))
-                                            }.frame(width: 100, height: 100).chartLegend(.hidden)
-                                            VStack(spacing: 0) {
-                                                ForEach(Array(caseTypeData.prefix(5).enumerated()), id: \.element.type) { index, item in
-                                                    LegendRow(color: chartColor(index), name: item.type, value: "\(item.count)单")
-                                                    if index < min(caseTypeData.count, 5) - 1 { Divider() }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }.padding(20).background(Color.white).cornerRadius(16)
-
-                                // B. 工时结构 (新增)
-                                VStack(alignment: .leading, spacing: 16) {
-                                    Label("工时结构", systemImage: "timer.circle.fill").font(.headline).foregroundStyle(Color(hex: "475569"))
-                                    if hourStructureData.isEmpty {
-                                        ContentUnavailableView("无工时数据", systemImage: "timer", description: Text("记录工时后自动分析")).frame(height: 120)
-                                    } else {
-                                        HStack(alignment: .top, spacing: 20) {
-                                            Chart(hourStructureData, id: \.type) { item in
-                                                SectorMark(angle: .value("工时", item.value), innerRadius: .ratio(0.6))
-                                                    .foregroundStyle(by: .value("类型", item.type))
-                                            }.frame(width: 100, height: 100).chartLegend(.hidden)
-                                            VStack(spacing: 0) {
-                                                ForEach(Array(hourStructureData.prefix(5).enumerated()), id: \.element.type) { index, item in
-                                                    LegendRow(color: chartColor(index + 5), name: item.type, value: "\(Int(item.value))h")
-                                                    if index < min(hourStructureData.count, 5) - 1 { Divider() }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }.padding(20).background(Color.white).cornerRadius(16)
-                                
-                                // C. 成本结构
-                                VStack(alignment: .leading, spacing: 16) {
-                                    Label("成本结构", systemImage: "creditcard.fill").font(.headline)
-                                    if costStructureData.isEmpty {
-                                        ContentUnavailableView("无支出记录", systemImage: "creditcard", description: Text("本期暂无成本支出")).frame(height: 120)
-                                    } else {
-                                        HStack(alignment: .top, spacing: 20) {
-                                            Chart(costStructureData, id: \.name) { item in
-                                                SectorMark(angle: .value("金额", item.value), innerRadius: .ratio(0.6))
-                                                    .foregroundStyle(by: .value("项目", item.name))
-                                            }.frame(width: 100, height: 100).chartLegend(.hidden)
-                                            VStack(spacing: 0) {
-                                                ForEach(Array(costStructureData.prefix(5).enumerated()), id: \.element.name) { index, item in
-                                                    LegendRow(color: chartColor(index + 3), name: item.name, value: "¥\(Int(item.value))")
-                                                    if index < min(costStructureData.count, 5) - 1 { Divider() }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }.padding(20).background(Color.white).cornerRadius(16)
-                            }.padding(.horizontal)
-                            
-                            // 4. 金牌项目
-                            VStack(alignment: .leading, spacing: 16) {
-                                Label("金牌项目 (本期营收)", systemImage: "crown.fill").font(.headline).foregroundStyle(.yellow)
-                                VStack(spacing: 0) {
-                                    if rankingData.revenue.isEmpty {
-                                        ContentUnavailableView("暂无营收项目", systemImage: "trophy", description: Text("加油！创造更多价值")).frame(height: 120)
-                                    } else {
-                                        ForEach(Array(rankingData.revenue.prefix(5).enumerated()), id: \.element.caseID) { index, item in
-                                            if let c = findCase(by: item.caseID) {
-                                                NavigationLink(destination: ReceiptView(legalCase: c)) {
-                                                    HStack {
-                                                        Text("\(index + 1)")
-                                                            .font(.headline)
-                                                            .foregroundStyle(index < 3 ? .orange : .secondary)
-                                                            .frame(width: 24)
-                                                        
-                                                        VStack(alignment: .leading, spacing: 2) {
-                                                            Text(item.name)
-                                                                .font(.subheadline)
-                                                                .bold()
-                                                                .foregroundStyle(.primary)
-                                                                .lineLimit(1)
-                                                            Text(c.caseType)
-                                                                .font(.system(size: 10))
-                                                                .padding(.horizontal, 4)
-                                                                .padding(.vertical, 2)
-                                                                .background(Color.gray.opacity(0.1))
-                                                                .cornerRadius(4)
-                                                                .foregroundStyle(.secondary)
-                                                        }
-                                                        
-                                                        Spacer()
-                                                        
-                                                        Text("¥\(Int(item.value))")
-                                                            .font(.subheadline)
-                                                            .monospaced()
-                                                            .bold()
-                                                            .foregroundStyle(.green)
-                                                        
-                                                        Image(systemName: "chevron.right")
-                                                            .font(.caption2)
-                                                            .foregroundStyle(.gray.opacity(0.5))
-                                                    }
-                                                    .padding(.vertical, 12)
-                                                    .contentShape(Rectangle())
-                                                }
-                                                .buttonStyle(.plain)
-                                                
-                                                if index < min(rankingData.revenue.count, 5) - 1 { Divider() }
-                                            }
-                                        }
-                                    }
-                                }
-                            }.padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
-                            Color.clear.frame(height: 50)
-                        }.padding(.top)
+                        }
                     }
                 } else {
-                    VStack(spacing: 24) {
-                        Spacer()
-                        Image(systemName: "lock.shield.fill").font(.system(size: 80)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
-                        VStack(spacing: 12) {
-                            Text("数据决策 Pro").font(.title).bold()
-                            Text("解锁全维度分析及可视化报表。").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
-                        }
-                        Button { withAnimation { isVIPUser = true } } label: {
-                            Text("解锁 Pro 功能").font(.headline).frame(maxWidth: .infinity).padding().background(Color(red: 0.11, green: 0.11, blue: 0.12)).foregroundStyle(.white).clipShape(Capsule())
-                        }.padding(.horizontal, 40)
-                        Spacer()
-                    }.background(Color.white)
+                    vipPlaceholder
                 }
-            }.navigationTitle("数据决策").navigationBarTitleDisplayMode(.inline)
+            }
+            .navigationTitle("数据决策")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $isSharing) {
+                if let image = exportedImage {
+                    ShareSheet(items: [image])
+                }
+            }
         }
     }
     
-    // MARK: - 智能 X 轴
+    private var reportContent: some View {
+        VStack(spacing: 24) {
+            filterSection
+            
+            let m = metrics
+            
+            // 1. 资金与效率全景
+            VStack(spacing: 16) {
+                HStack {
+                    Label("业务全景", systemImage: "yensign.square.fill").font(.headline).foregroundStyle(.black)
+                    Spacer()
+                    if selectedPeriod != .all { Text("较上期变动").font(.caption2).foregroundStyle(.secondary) }
+                }
+                
+                StatCard(
+                    title: "业绩总额",
+                    value: "¥\(Int(m.current.income).formatted())",
+                    icon: "chart.bar.fill",
+                    color: .red, // 营收红
+                    growth: m.growth.income,
+                    showGrowth: selectedPeriod != .all,
+                    isFullWidth: true
+                )
+                
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                    // 净利润：正红负绿
+                    StatCard(title: "净利润", value: "¥\(Int(m.current.profit).formatted())", icon: "banknote", color: m.current.profit >= 0 ? .red : Color(hex: "1B4D3E"), growth: m.growth.profit, showGrowth: selectedPeriod != .all)
+                    // 支出：深绿
+                    StatCard(title: "总支出", value: "¥\(Int(m.current.expense).formatted())", icon: "arrow.down.square", color: Color(hex: "1B4D3E"), growth: m.growth.expense, showGrowth: selectedPeriod != .all, inverseGrowthColor: true)
+                    StatCard(title: "工时投入", value: "\(Int(m.current.hours))h", icon: "clock", color: Color(hex: "475569"), growth: m.growth.hours, showGrowth: selectedPeriod != .all)
+                    StatCard(title: "平均时薪", value: "¥\(Int(m.current.hourlyRate))", icon: "hourglass", color: Color(hex: "475569"), growth: m.growth.hourlyRate, showGrowth: selectedPeriod != .all)
+                }
+                
+                Divider().padding(.vertical, 8)
+                
+                TrendChartSection(title: "营收趋势", icon: "chart.line.uptrend.xyaxis", data: chartData, keyPath: \.income, color: .red, intervals: intervals, smartXAxis: smartXAxis)
+                
+                TrendChartSection(title: "支出趋势", icon: "chart.line.downtrend.xyaxis", data: chartData, keyPath: \.expense, color: Color(hex: "1B4D3E"), intervals: intervals, smartXAxis: smartXAxis)
+
+                TrendChartSection(title: "工时投入趋势", icon: "clock.badge.checkmark.fill", data: chartData, keyPath: \.hours, color: Color(hex: "475569"), intervals: intervals, smartXAxis: smartXAxis)
+            }
+            .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
+            
+            VStack(alignment: .leading, spacing: 16) {
+                Label("工作热力 (接案量)", systemImage: "flame.fill").font(.headline).foregroundStyle(.orange)
+                if workHeatmapData.isEmpty {
+                    ContentUnavailableView("无接案记录", systemImage: "doc.append", description: Text("添加案件后显示")).frame(height: 120)
+                } else {
+                    Chart(workHeatmapData, id: \.date) { item in
+                        AreaMark(x: .value("时间", item.date), y: .value("数量", item.count))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(LinearGradient(colors: [.orange, .red.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+                        LineMark(x: .value("时间", item.date), y: .value("数量", item.count))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(.orange)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
+                    }
+                    .frame(height: 160)
+                    .chartXAxis { smartXAxis }
+                    .chartXScale(domain: intervals.current.start ... intervals.current.end)
+                }
+            }
+            .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
+            
+            VStack(spacing: 20) {
+                // 修复点：显式将 Int 转换为 Double，解决类型不匹配报错
+                StructureSection(title: "业务构成", icon: "chart.pie.fill", data: caseTypeData.map { (type: $0.type, value: Double($0.count)) }, colorOffset: 0, unit: "单")
+                StructureSection(title: "工时结构", icon: "timer.circle.fill", data: hourStructureData, colorOffset: 5, unit: "h", themeColor: Color(hex: "475569"))
+                StructureSection(title: "成本结构", icon: "creditcard.fill", data: costStructureData.map { (type: $0.name, value: $0.value) }, colorOffset: 3, unit: "¥", themeColor: Color(hex: "1B4D3E"))
+            }.padding(.horizontal)
+            
+            VStack(alignment: .leading, spacing: 16) {
+                Label("金牌项目 (本期营收)", systemImage: "crown.fill").font(.headline).foregroundStyle(.yellow)
+                VStack(spacing: 0) {
+                    if rankingData.revenue.isEmpty {
+                        ContentUnavailableView("暂无营收项目", systemImage: "trophy", description: Text("加油！创造更多价值")).frame(height: 120)
+                    } else {
+                        ForEach(Array(rankingData.revenue.prefix(5).enumerated()), id: \.element.caseID) { index, item in
+                            if let c = findCase(by: item.caseID) {
+                                NavigationLink(destination: ReceiptView(legalCase: c)) {
+                                    HStack {
+                                        Text("\(index + 1)").font(.headline).foregroundStyle(index < 3 ? .red : .secondary).frame(width: 24)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.name).font(.subheadline).bold().lineLimit(1).foregroundStyle(.primary)
+                                            Text(c.caseType).font(.system(size: 10)).padding(.horizontal, 4).padding(.vertical, 2).background(Color.gray.opacity(0.1)).cornerRadius(4).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text("¥\(Int(item.value))").font(.subheadline).monospaced().bold().foregroundStyle(.red)
+                                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.gray.opacity(0.5))
+                                    }.padding(.vertical, 12).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                if index < min(rankingData.revenue.count, 5) - 1 { Divider() }
+                            }
+                        }
+                    }
+                }
+            }.padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
+            Text("Generated by LegalValue").font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 20)
+        }
+    }
+
+    @MainActor
+    private func shareAsImage() {
+        let renderer = ImageRenderer(content:
+            reportContent
+                .background(Color(red: 0.96, green: 0.96, blue: 0.97))
+                .frame(width: 400)
+        )
+        renderer.scale = 3.0
+        if let image = renderer.uiImage {
+            self.exportedImage = image
+            self.isSharing = true
+        }
+    }
+
+    private var vipPlaceholder: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Image(systemName: "lock.shield.fill").font(.system(size: 80)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+            VStack(spacing: 12) {
+                Text("数据决策 Pro").font(.title).bold()
+                Text("解锁全维度分析及可视化报表。").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+            }
+            Button { withAnimation { isVIPUser = true } } label: {
+                Text("解锁 Pro 功能").font(.headline).frame(maxWidth: .infinity).padding().background(Color(red: 0.11, green: 0.11, blue: 0.12)).foregroundStyle(.white).clipShape(Capsule())
+            }.padding(.horizontal, 40)
+            Spacer()
+        }.background(Color.white)
+    }
+    
     @AxisContentBuilder
     var smartXAxis: some AxisContent {
         switch selectedPeriod {
@@ -330,17 +224,15 @@ struct AnalysisView: View {
     }
     
     func calendarDate(month: Int) -> Date {
-        var comps = DateComponents(year: selectedYear, month: month, day: 1)
+        let comps = DateComponents(year: selectedYear, month: month, day: 1)
         return Calendar.current.date(from: comps) ?? Date()
     }
     func calendarDate(day: Int) -> Date {
-        var comps = DateComponents(year: selectedYear, month: selectedMonth, day: day)
+        let comps = DateComponents(year: selectedYear, month: selectedMonth, day: day)
         return Calendar.current.date(from: comps) ?? Date()
     }
     
-    // MARK: - 数据处理逻辑
     func findCase(by id: PersistentIdentifier) -> LegalCase? { allCases.first { $0.persistentModelID == id } }
-    func chartColor(_ index: Int) -> Color { [.blue, .green, .orange, .purple, .pink, .yellow, .teal][index % 7] }
     
     var filterSection: some View {
         VStack(spacing: 12) {
@@ -413,11 +305,13 @@ struct AnalysisView: View {
             if cursor > today { break }
             let next = calendar.date(byAdding: step, value: 1, to: cursor)!
             let segmentFlows = flowItems.filter { $0.date >= cursor && $0.date < next }
-            let inc = segmentFlows.filter { $0.type == .income }.reduce(0) { $0 + $1.value }
-            let exp = segmentFlows.filter { $0.type == .cost }.reduce(0) { $0 + $1.value }
-            let hrs = segmentFlows.filter { $0.type == .time }.reduce(0) { $0 + $1.value }
-            let segmentCases = cases.filter { $0.createDate >= cursor && $0.createDate < next }
-            points.append(TimeSeriesPoint(date: cursor, income: inc, expense: exp, hours: hrs, count: segmentCases.count))
+            points.append(TimeSeriesPoint(
+                date: cursor,
+                income: segmentFlows.filter { $0.type == .income }.reduce(0) { $0 + $1.value },
+                expense: segmentFlows.filter { $0.type == .cost }.reduce(0) { $0 + $1.value },
+                hours: segmentFlows.filter { $0.type == .time }.reduce(0) { $0 + $1.value },
+                count: cases.filter { $0.createDate >= cursor && $0.createDate < next }.count
+            ))
             cursor = next
         }
         return points
@@ -444,14 +338,13 @@ struct AnalysisView: View {
     var caseTypeData: [(type: String, count: Int)] {
         let curI = intervals.current
         let cases = allCases.filter { $0.createDate >= curI.start && $0.createDate < curI.end }
-        return Dictionary(grouping: cases, by: { $0.caseType }).map { ($0, $1.count) }.sorted { $0.1 > $1.1 }
+        return Dictionary(grouping: cases, by: { $0.caseType }).map { (type: $0, count: $1.count) }.sorted { $0.count > $1.count }
     }
 
     var hourStructureData: [(type: String, value: Double)] {
         let curI = intervals.current
         let timeItems = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end && $0.type == .time }
-        let grouped = Dictionary(grouping: timeItems, by: { $0.legalCase?.caseType ?? "其他" })
-        return grouped.map { ($0, $1.reduce(0){$0 + $1.value}) }.sorted { $0.1 > $1.1 }
+        return Dictionary(grouping: timeItems, by: { $0.legalCase?.caseType ?? "其他" }).map { ($0, $1.reduce(0){$0 + $1.value}) }.sorted { $0.1 > $1.1 }
     }
     
     var costStructureData: [(name: String, value: Double)] {
@@ -462,6 +355,71 @@ struct AnalysisView: View {
 }
 
 // MARK: - 辅助子组件
+
+struct TrendChartSection<Axis: AxisContent>: View {
+    let title: String; let icon: String; let data: [AnalysisView.TimeSeriesPoint]; let keyPath: KeyPath<AnalysisView.TimeSeriesPoint, Double>; let color: Color; let intervals: (current: (start: Date, end: Date), previous: (start: Date, end: Date)); let smartXAxis: Axis
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(.subheadline).bold().foregroundStyle(color)
+            if data.isEmpty || data.allSatisfy({ $0[keyPath: keyPath] == 0 }) {
+                ContentUnavailableView("暂无数据", systemImage: "chart.xyaxis.line", description: Text("该周期内无记录")).frame(height: 150)
+            } else {
+                Chart(data) { item in
+                    AreaMark(x: .value("时间", item.date), y: .value(title, item[keyPath: keyPath]))
+                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
+                    LineMark(x: .value("时间", item.date), y: .value(title, item[keyPath: keyPath]))
+                        .foregroundStyle(color)
+                        .interpolationMethod(.monotone)
+                }
+                .frame(height: 160)
+                .chartYAxis { AxisMarks(position: .leading) }
+                .chartXAxis { smartXAxis }
+                .chartXScale(domain: intervals.current.start ... intervals.current.end)
+            }
+        }
+    }
+}
+
+struct StructureSection: View {
+    let title: String; let icon: String; let data: [(type: String, value: Double)]; let colorOffset: Int; let unit: String; var themeColor: Color = .primary
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(title, systemImage: icon).font(.headline).foregroundStyle(themeColor)
+            if data.isEmpty {
+                ContentUnavailableView("无数据", systemImage: "chart.pie", description: Text("记录后自动分析")).frame(height: 120)
+            } else {
+                HStack(alignment: .top, spacing: 20) {
+                    Chart(data, id: \.type) { item in
+                        SectorMark(angle: .value(title, item.value), innerRadius: .ratio(0.6))
+                            .foregroundStyle(by: .value("类型", item.type))
+                    }.frame(width: 100, height: 100).chartLegend(.hidden)
+                    VStack(spacing: 0) {
+                        ForEach(Array(data.prefix(5).enumerated()), id: \.element.type) { index, item in
+                            LegendRow(color: chartColor(index + colorOffset), name: item.type, value: "\(Int(item.value))\(unit)")
+                            if index < min(data.count, 5) - 1 { Divider() }
+                        }
+                    }
+                }
+            }
+        }.padding(20).background(Color.white).cornerRadius(16)
+    }
+    
+    func chartColor(_ index: Int) -> Color {
+        let colors: [Color] = [.blue, .red, .orange, .purple, .pink, .yellow, .teal, .green]
+        return colors[index % colors.count]
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
 
 struct FilterChip: View {
     let text: String; let icon: String
@@ -478,27 +436,24 @@ struct FilterChip: View {
     }
 }
 
-enum StatCardStyle { case standard; case highlighted }
-
 struct StatCard: View {
     let title: String; let value: String; let icon: String; let color: Color
-    var growth: Double? = nil; var showGrowth: Bool = false; var inverseGrowthColor: Bool = false; var style: StatCardStyle = .standard; var isFullWidth: Bool = false
+    var growth: Double? = nil; var showGrowth: Bool = false; var inverseGrowthColor: Bool = false; var isFullWidth: Bool = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: icon).font(.caption).foregroundStyle(style == .highlighted || isFullWidth ? .white.opacity(0.9) : color)
-                    .padding(6).background(style == .highlighted || isFullWidth ? .white.opacity(0.2) : color.opacity(0.1)).clipShape(Circle())
-                Text(title).font(.subheadline).fontWeight(.medium).foregroundStyle(style == .highlighted || isFullWidth ? .white.opacity(0.9) : .secondary)
+                Image(systemName: icon).font(.caption).foregroundStyle(isFullWidth ? .white.opacity(0.9) : color)
+                    .padding(6).background(isFullWidth ? .white.opacity(0.2) : color.opacity(0.1)).clipShape(Circle())
+                Text(title).font(.subheadline).fontWeight(.medium).foregroundStyle(isFullWidth ? .white.opacity(0.9) : .secondary)
                 Spacer()
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(value).font(.system(isFullWidth ? .largeTitle : .title2, design: .rounded)).fontWeight(.bold).foregroundStyle(style == .highlighted || isFullWidth ? .white : color).lineLimit(1).minimumScaleFactor(0.5)
+                Text(value).font(.system(isFullWidth ? .largeTitle : .title2, design: .rounded)).fontWeight(.bold).foregroundStyle(isFullWidth ? .white : color).lineLimit(1).minimumScaleFactor(0.5)
                 if showGrowth, let g = growth {
                     HStack(spacing: 4) {
                         Image(systemName: g >= 0 ? "arrow.up" : "arrow.down")
                         Text(String(format: "%.1f%%", abs(g * 100)))
-                        Text("较上期")
                     }
                     .font(.system(size: 11, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 4)
                     .background(growthBgColor(g)).foregroundStyle(growthTextColor(g)).clipShape(Capsule())
@@ -506,25 +461,20 @@ struct StatCard: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(backgroundView).cornerRadius(16)
+        .background(isFullWidth ? color : Color.white).cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(isFullWidth ? Color.clear : Color.gray.opacity(0.1), lineWidth: 1))
-        .shadow(color: (isFullWidth || style == .highlighted) ? color.opacity(0.3) : Color.black.opacity(0.03), radius: 8, x: 0, y: 4)
-    }
-    
-    @ViewBuilder var backgroundView: some View {
-        if isFullWidth || style == .highlighted { color } else { Color.white }
     }
     
     func growthBgColor(_ g: Double) -> Color {
-        if isFullWidth || style == .highlighted { return .white.opacity(0.2) }
+        if isFullWidth { return .white.opacity(0.2) }
         let isPositive = inverseGrowthColor ? g < 0 : g >= 0
-        return isPositive ? Color.green.opacity(0.1) : Color.red.opacity(0.1)
+        return isPositive ? Color.red.opacity(0.1) : Color.green.opacity(0.1)
     }
     
     func growthTextColor(_ g: Double) -> Color {
-        if isFullWidth || style == .highlighted { return .white }
+        if isFullWidth { return .white }
         let isPositive = inverseGrowthColor ? g < 0 : g >= 0
-        return isPositive ? .green : .red
+        return isPositive ? .red : .green
     }
 }
 
