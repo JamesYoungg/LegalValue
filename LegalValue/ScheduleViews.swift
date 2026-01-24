@@ -384,7 +384,7 @@ struct ScheduleDetailView: View {
     }
     
     func attachmentTypeIcon(_ att: CaseAttachment) -> String {
-        if att.type == .summons { return "gavel" }
+        if att.type == .summons { return "scroll" }
         if att.name.lowercased().hasSuffix("pdf") { return "doc.text.fill" }
         return "doc.fill"
     }

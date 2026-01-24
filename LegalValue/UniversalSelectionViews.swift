@@ -40,7 +40,7 @@ struct CasePickerSheet: View {
                                         Text(legalCase.caseType).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Image(systemName: mode == .summons ? "gavel" : "folder")
+                                    Image(systemName: mode == .summons ? "scroll" : "folder")
                                         .foregroundStyle(mode == .summons ? .purple.opacity(0.5) : .orange.opacity(0.5))
                                 }
                             }
@@ -125,7 +125,7 @@ struct FolderPickerSheet: View {
     }
 }
 
-// MARK: - 3. 传票确认页 (修复识别功能)
+// MARK: - 3. 传票确认页 (修复版：增加保存成功提示)
 struct SummonsConfirmSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -136,6 +136,9 @@ struct SummonsConfirmSheet: View {
     @State private var hearingDate = Date()
     @State private var location = ""
     @State private var isRecognizing = false
+    
+    // ✅ 新增：控制成功提示弹窗
+    @State private var showSuccessAlert = false
     
     var body: some View {
         NavigationStack {
@@ -165,19 +168,22 @@ struct SummonsConfirmSheet: View {
             .navigationTitle("传票归档")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
-                // ✅ 页面出现时，立即执行识别
                 recognizeContent()
+            }
+            // ✅ 新增：保存成功的弹窗
+            .alert("已添加日程", isPresented: $showSuccessAlert) {
+                Button("完成") { dismiss() }
+            } message: {
+                Text("传票已归档，并自动生成了开庭提醒。")
             }
         }
     }
     
-    // ✅ 新增：简单的传票识别逻辑
     func recognizeContent() {
         isRecognizing = true
         Task {
             var fullText = ""
             
-            // 1. 提取文字 (支持 PDF 和 图片)
             if fileURL.pathExtension.lowercased() == "pdf" {
                 if let pdf = PDFDocument(url: fileURL) {
                     let pageCount = pdf.pageCount
@@ -186,30 +192,24 @@ struct SummonsConfirmSheet: View {
                     }
                 }
             } else {
-                // 图片识别 (Vision)
                 fullText = await recognizeImageText(url: fileURL)
             }
             
-            print("提取到的文字: \(fullText)") // 调试用
+            print("提取到的文字: \(fullText)")
             
-            // 2. 正则提取日期 (例如 2024年5月20日 或 2024-05-20)
-            // 这里的正则比较简单，实际可以换成您 App 内部更高级的 Parser
             let datePattern = #"(\d{4}[年\-\.]\d{1,2}[月\-\.]\d{1,2}[日]?)"#
             if let range = fullText.range(of: datePattern, options: .regularExpression) {
                 let dateStr = String(fullText[range])
-                // 尝试解析日期字符串
                 if let date = parseDate(dateStr) {
                     await MainActor.run { self.hearingDate = date }
                 }
             }
             
-            // 3. 提取地点 (简单查找包含"法庭"或"法院"的句子)
             let lines = fullText.components(separatedBy: .newlines)
             for line in lines {
                 if line.contains("法院") || line.contains("法庭") || line.contains("仲裁") {
-                    // 简单的去噪
                     let loc = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if loc.count < 30 { // 避免提取整段话
+                    if loc.count < 30 {
                         await MainActor.run { self.location = loc }
                         break
                     }
@@ -241,7 +241,6 @@ struct SummonsConfirmSheet: View {
     }
     
     func parseDate(_ dateStr: String) -> Date? {
-        // 简易日期解析器
         let formatter = DateFormatter()
         let formats = ["yyyy年MM月dd日", "yyyy-MM-dd", "yyyy.MM.dd"]
         for format in formats {
@@ -272,6 +271,8 @@ struct SummonsConfirmSheet: View {
         modelContext.insert(hearing)
         
         try? modelContext.save()
-        dismiss()
+        
+        // ✅ 修改：不直接退出，而是显示弹窗
+        showSuccessAlert = true
     }
 }
