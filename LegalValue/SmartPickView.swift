@@ -115,7 +115,7 @@ struct SmartPickView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { isInputFocused = false } }
             }
             .sheet(isPresented: $showShareSheet, onDismiss: { dismiss() }) {
-                // ✅ 这里改为调用 UniversalShareSheet，名字不冲突了！
+                // 使用通用分享组件
                 UniversalShareSheet(items: itemsToShare)
             }
             .onAppear { autoPick() }
@@ -198,10 +198,12 @@ struct SmartPickView: View {
         let tempFolderURL = fileManager.temporaryDirectory.appendingPathComponent(folderName)
         
         do {
+            // 1. 创建文件夹
             if fileManager.fileExists(atPath: tempFolderURL.path) { try fileManager.removeItem(at: tempFolderURL) }
             try fileManager.createDirectory(at: tempFolderURL, withIntermediateDirectories: true)
             
-            var csvContent = "序号,开票日期,类别,销售方,金额,文件名\n"
+            // 2. 写入文件和CSV
+            var csvContent = "\u{FEFF}序号,开票日期,类别,销售方,金额,文件名\n" // 加 BOM 头防止 Excel 乱码
             
             for (index, inv) in invoices.enumerated() {
                 let ext = inv.isPDF ? "pdf" : "jpg"
@@ -219,12 +221,55 @@ struct SmartPickView: View {
             let csvURL = tempFolderURL.appendingPathComponent("报销清单.csv")
             try csvContent.write(to: csvURL, atomically: true, encoding: .utf8)
             
-            self.itemsToShare = [tempFolderURL]
-            self.showShareSheet = true
+            // 3. ✅ 核心修改：将文件夹压缩为 ZIP
+            if let zipURL = zipFolder(sourceURL: tempFolderURL) {
+                // 分享 ZIP 文件
+                self.itemsToShare = [zipURL]
+                self.showShareSheet = true
+                
+                // 压缩成功后，可以删除原始文件夹节省空间
+                try? fileManager.removeItem(at: tempFolderURL)
+            } else {
+                // 如果压缩失败（极少情况），降级为分享文件夹
+                self.itemsToShare = [tempFolderURL]
+                self.showShareSheet = true
+            }
             
         } catch {
             print("导出失败: \(error)")
             dismiss()
         }
+    }
+    
+    // MARK: - 🗜️ 压缩辅助函数 (使用系统原生 NSFileCoordinator)
+    func zipFolder(sourceURL: URL) -> URL? {
+        var archiveURL: URL?
+        let coordinator = NSFileCoordinator()
+        var error: NSError?
+        
+        // 利用系统 "forUploading" 选项，iOS 会自动在后台把目录打包成 ZIP
+        coordinator.coordinate(readingItemAt: sourceURL, options: [.forUploading], error: &error) { zipUrl in
+            // zipUrl 是系统临时的，我们需要把它拷贝出来
+            let tempDir = FileManager.default.temporaryDirectory
+            let finalName = sourceURL.lastPathComponent + ".zip"
+            let destinationURL = tempDir.appendingPathComponent(finalName)
+            
+            do {
+                if FileManager.default.fileExists(atPath: destinationURL.path) {
+                    try FileManager.default.removeItem(at: destinationURL)
+                }
+                try FileManager.default.copyItem(at: zipUrl, to: destinationURL)
+                archiveURL = destinationURL
+            } catch {
+                print("ZIP Copy failed: \(error)")
+            }
+        }
+        
+        if let error = error {
+            print("Coordinator error: \(error)")
+            return nil
+        }
+        
+        return archiveURL
     }
 }
