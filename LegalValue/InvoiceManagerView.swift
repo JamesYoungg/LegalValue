@@ -42,6 +42,7 @@ struct InvoiceManagerView: View {
                     
                     List {
                         if selectedSegment == 0 {
+                            // --- 分段 1: 票据池 (未使用) ---
                             ForEach(unusedInvoices) { invoice in
                                 NavigationLink(destination: InvoiceDetailView(invoice: invoice)) {
                                     InvoiceRow(invoice: invoice, validityDays: validityDays)
@@ -52,12 +53,27 @@ struct InvoiceManagerView: View {
                                 }
                             }
                         } else {
+                            // --- 分段 2: 已核销 (已使用) ---
                             ForEach(usedInvoices) { invoice in
                                 NavigationLink(destination: InvoiceDetailView(invoice: invoice)) {
                                     InvoiceRow(invoice: invoice, validityDays: validityDays).opacity(0.6)
                                 }
-                                .swipeActions {
-                                    Button { toggleStatus(invoice) } label: { Label("撤回", systemImage: "arrow.uturn.backward") }.tint(.orange)
+                                // ✅ 核心修复：确保这里加上了 swipeActions
+                                .swipeActions(edge: .trailing) {
+                                    // 1. 删除按钮 (红色)
+                                    Button(role: .destructive) {
+                                        deleteInvoice(invoice)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                    
+                                    // 2. 撤回按钮 (橙色)
+                                    Button {
+                                        toggleStatus(invoice)
+                                    } label: {
+                                        Label("撤回", systemImage: "arrow.uturn.backward")
+                                    }
+                                    .tint(.orange)
                                 }
                             }
                         }
@@ -119,12 +135,21 @@ struct InvoiceManagerView: View {
         .padding()
     }
     
-    func deleteInvoice(_ item: InvoiceItem) { modelContext.delete(item) }
+    // MARK: - 逻辑操作
+    func deleteInvoice(_ item: InvoiceItem) {
+        withAnimation {
+            modelContext.delete(item)
+        }
+    }
+    
     func toggleStatus(_ item: InvoiceItem) {
-        withAnimation { item.status = (item.status == .unused) ? .used : .unused }
+        withAnimation {
+            item.status = (item.status == .unused) ? .used : .unused
+        }
     }
 }
 
+// MARK: - 子视图组件
 struct InvoiceRow: View {
     let invoice: InvoiceItem
     let validityDays: Int
@@ -135,7 +160,7 @@ struct InvoiceRow: View {
         case "交通": return "car.fill"
         case "住宿": return "bed.double.fill"
         default: return "doc.text"
-    }
+        }
     }
     
     var body: some View {
@@ -168,7 +193,6 @@ struct InvoiceRow: View {
     }
 }
 
-// MARK: - 🎨 美化后的设置页
 struct ValiditySettingSheet: View {
     @Binding var days: Int
     @Environment(\.dismiss) var dismiss
@@ -180,7 +204,6 @@ struct ValiditySettingSheet: View {
             VStack(spacing: 24) {
                 Text("设置票据有效期").font(.headline)
                 
-                // 卡片选择器
                 HStack(spacing: 12) {
                     ForEach(presets, id: \.self) { preset in
                         Button {
@@ -202,7 +225,6 @@ struct ValiditySettingSheet: View {
                 }
                 .padding(.horizontal)
                 
-                // 自定义输入
                 HStack {
                     Text("自定义天数")
                     Spacer()

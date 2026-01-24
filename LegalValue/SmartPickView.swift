@@ -11,6 +11,10 @@ struct SmartPickView: View {
     @AppStorage("invoiceValidityDays") private var validityDays: Int = 180
     @FocusState private var isInputFocused: Bool
     
+    // 分享相关状态
+    @State private var showShareSheet = false
+    @State private var itemsToShare: [Any] = []
+    
     var allUnused: [InvoiceItem] { allInvoices.filter { $0.status == .unused } }
     
     @State var targetAmount: Double
@@ -25,6 +29,7 @@ struct SmartPickView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                // 1. 顶部仪表盘
                 VStack(spacing: 20) {
                     VStack(spacing: 8) {
                         Text("目标金额").font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -35,6 +40,7 @@ struct SmartPickView: View {
                             .keyboardType(.decimalPad)
                             .focused($isInputFocused)
                     }
+                    
                     VStack(spacing: 6) {
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
@@ -44,6 +50,7 @@ struct SmartPickView: View {
                             }
                         }
                         .frame(height: 12)
+                        
                         HStack {
                             Text("已选: ¥\(Int(currentTotal))")
                             Spacer()
@@ -59,6 +66,7 @@ struct SmartPickView: View {
                 .padding(30).background(Color.blue)
                 .onTapGesture { isInputFocused = false }
                 
+                // 2. 列表区
                 List {
                     Section {
                         Button {
@@ -70,11 +78,14 @@ struct SmartPickView: View {
                         }
                         .listRowBackground(Color(uiColor: .systemGroupedBackground))
                     }
+                    
                     Section("手动微调") {
                         ForEach(allUnused) { invoice in
                             HStack {
                                 Image(systemName: selectedInvoiceIDs.contains(invoice.id) ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3).foregroundStyle(selectedInvoiceIDs.contains(invoice.id) ? .blue : .gray)
+                                    .font(.title3)
+                                    .foregroundStyle(selectedInvoiceIDs.contains(invoice.id) ? .blue : .gray)
+                                
                                 VStack(alignment: .leading) {
                                     HStack {
                                         Text(invoice.category).font(.subheadline).bold()
@@ -98,56 +109,42 @@ struct SmartPickView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("生成报销包") { generateBatch() }.disabled(currentTotal <= 0)
+                    Button("生成报销包") { generateBatch() }
+                        .disabled(currentTotal <= 0)
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { isInputFocused = false } }
+            }
+            .sheet(isPresented: $showShareSheet, onDismiss: { dismiss() }) {
+                // ✅ 这里改为调用 UniversalShareSheet，名字不冲突了！
+                UniversalShareSheet(items: itemsToShare)
             }
             .onAppear { autoPick() }
         }
     }
     
-    // ✅ 智能算法 v3.0：多策略竞争
+    // MARK: - 智能算法
     func autoPick() {
-        // 1. 基础集：过期票必须选
         let expiring = allUnused.filter { $0.checkExpiry(validDays: validityDays) }
         let baseSum = expiring.reduce(0) { $0 + $1.amount }
         let baseIDs = Set(expiring.map { $0.id })
         
-        // 如果光过期票就够了
-        if baseSum >= targetAmount {
-            withAnimation { selectedInvoiceIDs = baseIDs }
-            return
-        }
+        if baseSum >= targetAmount { withAnimation { selectedInvoiceIDs = baseIDs }; return }
         
         let gap = targetAmount - baseSum
         let pool = allUnused.filter { !baseIDs.contains($0.id) }
         
-        // 如果池子里没票了，就只选过期票
-        if pool.isEmpty {
-            withAnimation { selectedInvoiceIDs = baseIDs }
-            return
-        }
+        if pool.isEmpty { withAnimation { selectedInvoiceIDs = baseIDs }; return }
 
-        // --- 策略 A：贪心填坑 (适合用小票凑数) ---
-        // 逻辑：先用最大的票把坑填得差不多，最后用最小的能覆盖剩余坑的票收尾
         let solutionA = runStrategyA(pool: pool, gap: gap)
-        
-        // --- 策略 B：单张覆盖 (适合有一张大票正好能覆盖) ---
-        // 逻辑：找一张 >= gap 的最小票
         let solutionB = runStrategyB(pool: pool, gap: gap)
-        
-        // --- 策略 C：积少成多 (适合没有大票，只能堆小票) ---
-        // 逻辑：从小到大拿，直到够了
         let solutionC = runStrategyC(pool: pool, gap: gap)
         
-        // 比较谁优：总金额 >= gap 且 溢出最小
         let candidates = [solutionA, solutionB, solutionC]
         let bestSolution = candidates
-            .filter { $0.sum >= gap } // 必须达标
-            .sorted { $0.sum < $1.sum } // 溢出越少越好
-            .first ?? solutionA // 兜底
+            .filter { $0.sum >= gap }
+            .sorted { $0.sum < $1.sum }
+            .first ?? solutionA
         
-        // 合并结果
         var finalIDs = baseIDs
         finalIDs.formUnion(bestSolution.ids)
         withAnimation { selectedInvoiceIDs = finalIDs }
@@ -155,67 +152,79 @@ struct SmartPickView: View {
     
     struct Solution { var ids: Set<UUID>; var sum: Double }
     
-    // 策略 A：降序填坑 + 最小溢出补丁
     func runStrategyA(pool: [InvoiceItem], gap: Double) -> Solution {
         let sortedDesc = pool.sorted { $0.amount > $1.amount }
-        var currentGap = gap
-        var picked: Set<UUID> = []
-        var sum: Double = 0
-        var remainingPool: [InvoiceItem] = []
-        
+        var currentGap = gap; var picked: Set<UUID> = []; var sum: Double = 0; var remainingPool: [InvoiceItem] = []
         for item in sortedDesc {
-            if item.amount <= currentGap {
-                picked.insert(item.id)
-                sum += item.amount
-                currentGap -= item.amount
-            } else {
-                remainingPool.append(item)
-            }
+            if item.amount <= currentGap { picked.insert(item.id); sum += item.amount; currentGap -= item.amount }
+            else { remainingPool.append(item) }
         }
-        
-        // 还有缺口，找一个最小能覆盖的
-        if currentGap > 0 {
-            // remainingPool 里的都 > currentGap (因为降序遍历下来的)
-            // 找 remainingPool 里最小的一个 (即最后一个)
-            if let bestFit = remainingPool.last {
-                picked.insert(bestFit.id)
-                sum += bestFit.amount
-            }
-        }
+        if currentGap > 0, let bestFit = remainingPool.last { picked.insert(bestFit.id); sum += bestFit.amount }
         return Solution(ids: picked, sum: sum)
     }
     
-    // 策略 B：单张最小覆盖
     func runStrategyB(pool: [InvoiceItem], gap: Double) -> Solution {
-        let validSingles = pool.filter { $0.amount >= gap }
-        if let best = validSingles.min(by: { $0.amount < $1.amount }) {
-            return Solution(ids: [best.id], sum: best.amount)
-        }
-        return Solution(ids: [], sum: 0) // 无解
+        if let best = pool.filter({ $0.amount >= gap }).min(by: { $0.amount < $1.amount }) { return Solution(ids: [best.id], sum: best.amount) }
+        return Solution(ids: [], sum: 0)
     }
     
-    // 策略 C：升序累加
     func runStrategyC(pool: [InvoiceItem], gap: Double) -> Solution {
         let sortedAsc = pool.sorted { $0.amount < $1.amount }
-        var picked: Set<UUID> = []
-        var sum: Double = 0
-        for item in sortedAsc {
-            picked.insert(item.id)
-            sum += item.amount
-            if sum >= gap { break }
-        }
+        var picked: Set<UUID> = []; var sum: Double = 0
+        for item in sortedAsc { picked.insert(item.id); sum += item.amount; if sum >= gap { break } }
         return Solution(ids: picked, sum: sum)
     }
     
+    // MARK: - 生成与导出逻辑
     func generateBatch() {
-        let batch = ReimbursementBatch(target: targetAmount, actual: currentTotal, note: "智能凑单 \(Date().formatted(date: .numeric, time: .omitted))")
+        let batch = ReimbursementBatch(target: targetAmount, actual: currentTotal, note: "凑单 \(Date().formatted(date: .numeric, time: .omitted))")
         modelContext.insert(batch)
         let pickedInvoices = allUnused.filter { selectedInvoiceIDs.contains($0.id) }
+        
         for inv in pickedInvoices {
             inv.status = .used
             inv.reimbursementBatch = batch
         }
         try? modelContext.save()
-        dismiss()
+        
+        prepareExportFiles(batch: batch, invoices: pickedInvoices)
+    }
+    
+    func prepareExportFiles(batch: ReimbursementBatch, invoices: [InvoiceItem]) {
+        let fileManager = FileManager.default
+        let folderName = "报销包_\(Date().formatted(date: .numeric, time: .omitted))_¥\(Int(batch.actualAmount))"
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        
+        let tempFolderURL = fileManager.temporaryDirectory.appendingPathComponent(folderName)
+        
+        do {
+            if fileManager.fileExists(atPath: tempFolderURL.path) { try fileManager.removeItem(at: tempFolderURL) }
+            try fileManager.createDirectory(at: tempFolderURL, withIntermediateDirectories: true)
+            
+            var csvContent = "序号,开票日期,类别,销售方,金额,文件名\n"
+            
+            for (index, inv) in invoices.enumerated() {
+                let ext = inv.isPDF ? "pdf" : "jpg"
+                let fileName = "\(index + 1)_\(inv.category)_¥\(Int(inv.amount)).\(ext)"
+                let fileURL = tempFolderURL.appendingPathComponent(fileName)
+                
+                if let data = inv.imageData { try data.write(to: fileURL) }
+                
+                let dateStr = inv.issueDate.formatted(date: .numeric, time: .omitted)
+                let cleanSeller = inv.sellerName.replacingOccurrences(of: ",", with: " ")
+                let row = "\(index + 1),\(dateStr),\(inv.category),\(cleanSeller),\(inv.amount),\(fileName)\n"
+                csvContent.append(row)
+            }
+            
+            let csvURL = tempFolderURL.appendingPathComponent("报销清单.csv")
+            try csvContent.write(to: csvURL, atomically: true, encoding: .utf8)
+            
+            self.itemsToShare = [tempFolderURL]
+            self.showShareSheet = true
+            
+        } catch {
+            print("导出失败: \(error)")
+            dismiss()
+        }
     }
 }

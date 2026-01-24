@@ -12,6 +12,7 @@ struct InvoiceDetailView: View {
                 if let data = invoice.imageData {
                     Group {
                         if invoice.isPDF {
+                            // ✅ 使用 SharedComponents 里的
                             PDFKitRepresentedView(data: data)
                                 .frame(height: 300)
                         } else if let img = UIImage(data: data) {
@@ -65,7 +66,6 @@ struct InvoiceDetailView: View {
     }
 }
 
-// 简单的全屏查看器
 struct FullScreenImageView: View {
     let data: Data?
     let isPDF: Bool
@@ -77,8 +77,10 @@ struct FullScreenImageView: View {
             
             if let d = data {
                 if isPDF {
+                    // ✅ 使用 SharedComponents 里的
                     PDFKitRepresentedView(data: d)
                 } else if let img = UIImage(data: d) {
+                    // ✅ 使用 SharedComponents 里的
                     ZoomableScrollView {
                         Image(uiImage: img)
                             .resizable()
@@ -103,7 +105,6 @@ struct FullScreenImageView: View {
     }
 }
 
-// 辅助组件
 struct DetailRow: View {
     let label: String; let value: String
     var body: some View {
@@ -115,43 +116,4 @@ struct DetailRow: View {
         .padding()
     }
 }
-
-// 简单的 PDF 预览 Wrapper
-struct PDFKitRepresentedView: UIViewRepresentable {
-    let data: Data
-    func makeUIView(context: Context) -> PDFView {
-        let pdfView = PDFView()
-        pdfView.autoScales = true
-        return pdfView
-    }
-    func updateUIView(_ uiView: PDFView, context: Context) {
-        uiView.document = PDFDocument(data: data)
-    }
-}
-
-// 支持缩放的 Image Wrapper
-struct ZoomableScrollView<Content: View>: UIViewRepresentable {
-    private var content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-    func makeUIView(context: Context) -> UIScrollView {
-        let scrollView = UIScrollView()
-        scrollView.delegate = context.coordinator
-        scrollView.maximumZoomScale = 3.0
-        scrollView.minimumZoomScale = 1.0
-        let hostedView = UIHostingController(rootView: content)
-        hostedView.view.translatesAutoresizingMaskIntoConstraints = true
-        hostedView.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        hostedView.view.frame = scrollView.bounds
-        scrollView.addSubview(hostedView.view)
-        context.coordinator.hostingController = hostedView
-        return scrollView
-    }
-    func updateUIView(_ uiView: UIScrollView, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-    class Coordinator: NSObject, UIScrollViewDelegate {
-        var parent: ZoomableScrollView
-        var hostingController: UIHostingController<Content>?
-        init(_ parent: ZoomableScrollView) { self.parent = parent }
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { return hostingController?.view }
-    }
-}
+// ⚠️ 注意：这里底部不再有 PDFKitRepresentedView 和 ZoomableScrollView 的定义了！
