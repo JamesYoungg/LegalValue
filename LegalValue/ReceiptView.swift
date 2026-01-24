@@ -41,12 +41,10 @@ struct ReceiptView: View {
                     ReceiptHeader(legalCase: legalCase)
                     
                     // 2. 日程列表区 (铺满通栏布局)
-                    if !["顾问", "非诉"].contains(legalCase.caseType) {
-                        ReceiptDivider()
-                        ScheduleListSection(legalCase: legalCase, selectedEvent: $selectedScheduleEvent)
-                            .background(Color.white)
-                            .padding(.bottom, 8)
-                    }
+                    ReceiptDivider()
+                    ScheduleListSection(legalCase: legalCase, selectedEvent: $selectedScheduleEvent)
+                        .background(Color.white)
+                        .padding(.bottom, 8)
                     
                     // 3. 装饰分割线
                     JaggedLine(color: paperWhite)
