@@ -3,7 +3,7 @@ import SwiftData
 import PhotosUI
 import PDFKit
 
-// MARK: - 日程列表组件
+// MARK: - 1. 日程列表组件
 struct ScheduleListSection: View {
     @Bindable var legalCase: LegalCase
     @Binding var selectedEvent: Hearing?
@@ -18,7 +18,7 @@ struct ScheduleListSection: View {
     @State private var parsedDataForSheet: ParsedSummonsData?
     @State private var tempAttachment: CaseAttachment?
     
-    // 需求新增：用于处理长按删除的状态
+    // 长按删除状态
     @State private var hearingToDelete: Hearing?
     @State private var showDeleteScheduleAlert = false
     
@@ -81,9 +81,9 @@ struct ScheduleListSection: View {
                     ForEach(sortedEvents) { event in
                         ScheduleCard(event: event)
                             .onTapGesture {
-                                withAnimation(.spring()) { selectedEvent = event }
+                                // 点击只选中，触发父视图的 .sheet
+                                selectedEvent = event
                             }
-                            // 需求：支持长按删除
                             .contextMenu {
                                 Button(role: .destructive) {
                                     hearingToDelete = event
@@ -155,7 +155,7 @@ struct ScheduleListSection: View {
     }
 }
 
-// MARK: - 日程卡片组件 (巨幕字体 + 铺满效果)
+// MARK: - 2. 日程卡片组件
 struct ScheduleCard: View {
     let event: Hearing
     var grayIntensity: Double {
@@ -164,6 +164,13 @@ struct ScheduleCard: View {
         if diff < day { return 0.22 }
         if diff < day * 3 { return 0.15 }
         return 0.08
+    }
+    
+    var urgencyColor: Color {
+        let diff = event.date.timeIntervalSinceNow
+        if diff < 86400 && diff > 0 { return .red }
+        if diff < 86400 * 3 && diff > 0 { return .orange }
+        return .blue.opacity(0.4)
     }
     
     var body: some View {
@@ -233,111 +240,157 @@ struct ScheduleCard: View {
         .cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.gray.opacity(0.1), lineWidth: 1))
     }
-    
-    var urgencyColor: Color {
-        let diff = event.date.timeIntervalSinceNow
-        if diff < 86400 && diff > 0 { return .red }
-        if diff < 86400 * 3 && diff > 0 { return .orange }
-        return .blue.opacity(0.4)
-    }
 }
 
-// MARK: - 详情浮窗组件 (点选式修改)
-struct EventDetailPopup: View {
-    @Bindable var event: Hearing
-    var onClose: () -> Void
+// MARK: - 3. 详情预览页 (ScheduleDetailView)
+struct ScheduleDetailView: View {
+    @Bindable var hearing: Hearing
     @Environment(\.modelContext) private var modelContext
-    @State private var isEditing = false
+    @Environment(\.dismiss) private var dismiss
+    
+    // 控制弹窗
+    @State private var showFilePreview = false
+    @State private var showEditSheet = false
     
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { event.isPinned.toggle() } label: {
-                    Image(systemName: event.isPinned ? "pin.fill" : "pin")
-                        .foregroundStyle(event.isPinned ? .red : .gray)
-                        .padding(8).background(Color.gray.opacity(0.1)).clipShape(Circle())
-                }
-                Spacer()
-                Text("日程详情").font(.headline)
-                Spacer()
-                Button { onClose() } label: {
-                    Image(systemName: "xmark").foregroundStyle(.gray)
-                        .padding(8).background(Color.gray.opacity(0.1)).clipShape(Circle())
-                }
-            }
-            .padding()
-            Divider()
-            
-            // 需求改动：点击任何一行内容直接触发编辑页面，删除底部冗余按钮
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    // 类型与日期点击区域
-                    Button { isEditing = true } label: {
-                        HStack(alignment: .top) {
-                            Image(systemName: event.type.icon).font(.title).foregroundStyle(.blue).frame(width: 40)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(event.type.rawValue).font(.title3).bold()
-                                Text(event.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().weekday().hour().minute()))
-                                    .font(.system(.body, design: .monospaced))
-                            }
-                        }
-                    }.buttonStyle(.plain)
+                VStack(spacing: 24) {
                     
-                    if let att = event.attachment {
-                        Button { isEditing = true } label: {
-                            HStack(spacing: 12) {
-                                if let data = att.thumbnailData, let uiImage = UIImage(data: data) {
-                                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill).frame(width: 50, height: 60).cornerRadius(4).clipped()
-                                } else {
-                                    Image(systemName: "doc.text.fill").font(.largeTitle).foregroundStyle(.orange).frame(width: 50)
+                    // 1. 头部信息
+                    VStack(spacing: 16) {
+                        Image(systemName: hearing.type.icon)
+                            .font(.system(size: 60))
+                            .foregroundStyle(Color.blue)
+                            .padding()
+                            .background(Color.blue.opacity(0.1))
+                            .clipShape(Circle())
+                        
+                        VStack(spacing: 8) {
+                            Text(hearing.type == .hearing ? hearing.stage.rawValue : hearing.type.rawValue)
+                                .font(.title2).bold()
+                            
+                            Text(hearing.date.formatted(date: .complete, time: .shortened))
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.top, 20)
+                    
+                    // 2. 通用关联附件卡片
+                    if let attachment = hearing.attachment {
+                        Button {
+                            showFilePreview = true
+                        } label: {
+                            HStack(spacing: 16) {
+                                Image(systemName: attachmentTypeIcon(attachment))
+                                    .font(.title)
+                                    .foregroundStyle(.orange)
+                                    .frame(width: 50, height: 50)
+                                    .background(Color.orange.opacity(0.1))
+                                    .cornerRadius(12)
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(attachment.type == .summons ? "关联传票" : "关联附件")
+                                        .font(.caption).bold().foregroundStyle(.secondary)
+                                    
+                                    Text(attachment.name)
+                                        .font(.subheadline).bold()
+                                        .lineLimit(1)
+                                        .foregroundStyle(.primary)
+                                    
+                                    Text("点击预览或管理")
+                                        .font(.caption2)
+                                        .foregroundStyle(.blue)
                                 }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("关联传票").font(.caption).foregroundStyle(.secondary)
-                                    Text(att.name).font(.subheadline).lineLimit(1)
-                                    Text("点击进行管理").font(.caption2).foregroundStyle(.green)
-                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                             }
-                            .padding().background(Color.gray.opacity(0.05)).cornerRadius(12)
-                        }.buttonStyle(.plain)
+                            .padding(16)
+                            .background(Color.white)
+                            .cornerRadius(16)
+                            .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+                        }
+                        .buttonStyle(.plain)
                     }
                     
-                    Button { isEditing = true } label: {
-                        HStack(alignment: .top) {
-                            Image(systemName: "mappin.and.ellipse").foregroundStyle(.gray).frame(width: 40)
-                            Text(event.location.isEmpty ? "点击添加具体地点" : event.location).font(.headline)
+                    // 3. 地点
+                    if !hearing.location.isEmpty {
+                        HStack(spacing: 16) {
+                            Image(systemName: "mappin.circle.fill")
+                                .font(.title2).foregroundStyle(.gray)
+                            Text(hearing.location)
+                                .font(.body)
+                            Spacer()
                         }
-                    }.buttonStyle(.plain)
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(16)
+                    }
                     
-                    Button { isEditing = true } label: {
+                    // 4. 备注
+                    if let summary = hearing.summary, !summary.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("备注与复盘记录").font(.caption).foregroundStyle(.secondary)
-                            Text(event.summary ?? "点击记录日程关键信息或处理心得...").padding().frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.05)).cornerRadius(10)
+                            Text(summary)
+                                .padding()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.gray.opacity(0.05))
+                                .cornerRadius(12)
                         }
-                    }.buttonStyle(.plain)
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(16)
+                    }
                     
-                    if event.type == .hearing {
-                        Button { isEditing = true } label: {
-                            HStack {
-                                Text("案件结果:").foregroundStyle(.secondary)
-                                Text(event.result?.rawValue ?? "进行中/待登记").bold().foregroundStyle(event.result != nil ? safeColor(name: event.result!.colorName) : .blue)
-                            }.font(.headline)
-                        }.buttonStyle(.plain)
+                    // 5. 案件状态
+                    HStack {
+                        Text("案件状态:")
+                        Text(hearing.legalCase?.name ?? "未关联")
+                            .foregroundStyle(.blue)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top)
+                    
+                }
+                .padding()
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.gray.opacity(0.6))
                     }
                 }
-                .padding(24)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("编辑") { showEditSheet = true }
+                }
             }
-            
-            Spacer()
+            .navigationBarTitleDisplayMode(.inline)
+            // ✅ 使用 SharedComponents 里的 FileManageSheet
+            .sheet(isPresented: $showFilePreview) {
+                if let att = hearing.attachment {
+                    FileManageSheet(attachment: att) {
+                        hearing.attachment = nil
+                        modelContext.delete(att)
+                    }
+                }
+            }
+            .sheet(isPresented: $showEditSheet) {
+                ScheduleInputSheet(legalCase: hearing.legalCase!, event: hearing, parsedData: nil, tempAttachment: nil, onSave: nil)
+            }
         }
-        .frame(width: 320, height: 580)
-        .background(Color.white).cornerRadius(24).shadow(radius: 20)
-        .sheet(isPresented: $isEditing) {
-            ScheduleInputSheet(legalCase: event.legalCase!, event: event, parsedData: nil, tempAttachment: nil, onSave: nil)
-        }
+    }
+    
+    func attachmentTypeIcon(_ att: CaseAttachment) -> String {
+        if att.type == .summons { return "gavel.fill" }
+        if att.name.lowercased().hasSuffix("pdf") { return "doc.text.fill" }
+        return "doc.fill"
     }
 }
 
-// MARK: - 录入表单组件 (支持自定义其他类型)
+// MARK: - 4. 录入表单组件 (ScheduleInputSheet)
 struct ScheduleInputSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -355,7 +408,6 @@ struct ScheduleInputSheet: View {
     @State private var isPinned: Bool = true
     @State private var shouldSync: Bool = true
     
-    // 需求：当类型为“其他”时，存储自定义标题
     @State private var customTypeTitle: String = ""
     
     var body: some View {
@@ -368,7 +420,6 @@ struct ScheduleInputSheet: View {
                         ForEach(EventType.allCases, id: \.self) { t in Label(t.rawValue, systemImage: t.icon).tag(t) }
                     }
                     
-                    // 需求改动：如果是其他类型，显示自定义输入框
                     if type == .other {
                         TextField("具体事项名称 (如：谈话、取证、截止日期)", text: $customTypeTitle)
                     }
@@ -384,7 +435,6 @@ struct ScheduleInputSheet: View {
                             ForEach(HearingResult.allCases, id: \.self) { r in Text(r.rawValue).tag(r as HearingResult?) }
                         }
                     }
-                    // 需求改动：备注框支持更灵活的描述
                     TextField("详细记录处理过程或自定义结果...", text: $summary, axis: .vertical).lineLimit(3...8)
                 }
                 
@@ -405,7 +455,6 @@ struct ScheduleInputSheet: View {
     func loadData() {
         if let e = event {
             type = e.type; date = e.date; location = e.location; summary = e.summary ?? ""; result = e.result; isPinned = e.isPinned; shouldSync = (e.systemEventId != nil)
-            // 初始化自定义标题（逻辑：如果是其他类型，优先取备注第一行）
             if e.type == .other { customTypeTitle = e.summary?.components(separatedBy: "\n").first ?? "" }
         } else if let p = parsedData {
             type = .hearing; if let d = p.courtTime { date = d }; if let l = p.location { location = l }; shouldSync = true
@@ -414,7 +463,6 @@ struct ScheduleInputSheet: View {
     
     func save() {
         let hearing: Hearing
-        // 逻辑：如果是自定义类型，将标题插入到备注开头，或根据模型结构处理
         let finalSummary = (type == .other && !customTypeTitle.isEmpty) ? customTypeTitle + "\n" + summary : summary
         let cleanSum = finalSummary.isEmpty ? nil : finalSummary
         

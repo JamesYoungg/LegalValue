@@ -105,19 +105,10 @@ struct ReceiptView: View {
                 }
             }
         }
-        .overlay {
-            if let event = selectedScheduleEvent {
-                ZStack {
-                    Color.black.opacity(0.4).ignoresSafeArea()
-                        .onTapGesture { withAnimation { selectedScheduleEvent = nil } }
-                    
-                    EventDetailPopup(event: event, onClose: {
-                        withAnimation { selectedScheduleEvent = nil }
-                    })
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
-                }
-                .zIndex(100)
-            }
+        // ✅ 核心修改：这里删除了旧的 .overlay，改用 .sheet 弹出新的详情页
+        .sheet(item: $selectedScheduleEvent) { event in
+            ScheduleDetailView(hearing: event)
+                .presentationDetents([.medium, .large])
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -316,14 +307,14 @@ struct ReceiptHeader: View {
                         title: profitTitle,
                         value: "¥\(Int(profitValue).formatted())",
                         icon: "yensign.circle.fill",
-                        color: profitValue >= 0 ? .red : Color(hex: "1B4D3E"), // 修改点：红盈绿亏
+                        color: profitValue >= 0 ? .red : Color(hex: "1B4D3E"),
                         isHighlighted: true
                     )
                     
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         InfoBlock(title: "投入时间", value: "\(String(format: "%.1f", legalCase.totalHours))h", icon: "clock", color: .blue)
                         InfoBlock(title: "历经时长", value: "\(legalCase.durationDays)天", icon: "calendar", color: .blue)
-                        InfoBlock(title: "已支成本", value: "¥\(Int(legalCase.totalCost).formatted())", icon: "creditcard", color: .blue) // 修改点：成本为绿
+                        InfoBlock(title: "已支成本", value: "¥\(Int(legalCase.totalCost).formatted())", icon: "creditcard", color: .blue)
                         InfoBlock(title: "本案时薪", value: "¥\(Int(legalCase.realHourlyRate).formatted())", icon: "bolt.fill", color: .blue)
                     }
                 }
@@ -331,7 +322,7 @@ struct ReceiptHeader: View {
             
             ReceiptDivider()
             
-            // A. 合同收款进度 (优化：采用分子分母形式)
+            // A. 合同收款进度
             VStack(alignment: .leading, spacing: 16) {
                 Label("合同收款进度", systemImage: "signature").font(.headline).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
                 
@@ -348,7 +339,7 @@ struct ReceiptHeader: View {
                         }
                         
                         ProgressView(value: min(legalCase.validFeeIncome / max(legalCase.revenueCap, 1), 1.0))
-                            .tint(.red) // 修改点：收钱进度红
+                            .tint(.red)
                             .scaleEffect(x: 1, y: 1.2)
                         
                         HStack {
@@ -358,7 +349,7 @@ struct ReceiptHeader: View {
                             }
                             Spacer()
                             Text("总入账汇总: ¥\(Int(legalCase.totalIncome))")
-                                .font(.system(size: 10, weight: .bold)).foregroundStyle(.red) // 修改点：实到总计红
+                                .font(.system(size: 10, weight: .bold)).foregroundStyle(.red)
                         }
                     }
                 }
@@ -380,7 +371,7 @@ struct ReceiptHeader: View {
                 }
             }
             
-            // C. 成本分布卡片 (带红线进度条)
+            // C. 成本分布卡片
             let costDist = processDataLocal(items: legalCase.items.filter { $0.type == .cost })
             VStack(alignment: .leading, spacing: 16) {
                 Label("办案成本分析", systemImage: "creditcard.and.123").font(.headline).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
@@ -390,7 +381,7 @@ struct ReceiptHeader: View {
                         if costDist.isEmpty {
                             CompactEmptyView(title: "暂无支出记录", icon: "creditcard")
                         } else {
-                            SmartPieChart(data: costDist, colorScheme: Color(hex: "1B4D3E")).frame(width: 85, height: 85) // 修改点：饼图色系统一为绿
+                            SmartPieChart(data: costDist, colorScheme: Color(hex: "1B4D3E")).frame(width: 85, height: 85)
                             VStack(spacing: 6) {
                                 HStack(alignment: .bottom) {
                                     Text("预算风险监控").font(.caption).bold().foregroundStyle(.secondary)
@@ -435,7 +426,6 @@ struct ReceiptHeader: View {
         let grouped = Dictionary(grouping: items, by: { $0.name })
         let sorted = grouped.map { (key, val) in (key, val.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
         var result: [ChartData] = []
-        // 修改点：成本采用绿色系
         let colors: [Color] = [Color(hex: "1B4D3E"), Color(hex: "276b57"), Color(hex: "428e76"), .gray]
         for (index, item) in sorted.enumerated() {
                 result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
@@ -489,13 +479,12 @@ struct InfoBlock: View {
 
 struct SmartPieChart: View {
     let data: [ChartData]
-    let colorScheme: Color // 这个参数保留，虽然这里不再直接用它，以免报错
+    let colorScheme: Color
     
     var body: some View {
         Chart(data) { item in
             SectorMark(angle: .value("V", item.value), innerRadius: .ratio(0.65), angularInset: 1.5)
                 .cornerRadius(3)
-                // 核心修改：直接使用我们在数据处理时分配好的颜色，不再变淡
                 .foregroundStyle(item.color)
         }
         .chartLegend(.hidden)
@@ -575,9 +564,7 @@ struct FlowItemRow: View {
             Group {
                 switch item.type {
                 case .time: CapsuleView(text: item.name, note: item.note, value: "\(String(format: "%.1f", item.value))h", color: black, textColor: .white)
-                // 修改点：支出绿
                 case .cost: BorderView(text: item.name, note: item.note, value: "-¥\(Int(item.value))", color: Color(hex: "1B4D3E"))
-                // 修改点：收入红
                 case .income:
                     HStack {
                         if let cat = item.incomeCategory { Image(systemName: cat.icon).font(.caption2) }
