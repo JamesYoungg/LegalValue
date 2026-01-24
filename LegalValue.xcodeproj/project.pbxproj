@@ -28,6 +28,8 @@
 		1A411CDB2F214B6800845878 /* AttachmentListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CDA2F214B6800845878 /* AttachmentListView.swift */; };
 		1A6755852F254ED1004B2BBD /* InvoiceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6755842F254EC7004B2BBD /* InvoiceDetailView.swift */; };
 		1A6755872F255681004B2BBD /* SharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6755862F255677004B2BBD /* SharedComponents.swift */; };
+		1A6755892F255B4F004B2BBD /* FileDispatchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6755882F255B43004B2BBD /* FileDispatchSheet.swift */; };
+		1A67558B2F255CFB004B2BBD /* UniversalSelectionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67558A2F255CF9004B2BBD /* UniversalSelectionViews.swift */; };
 		1AD49E1F2F2225270054696B /* ScheduleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E1E2F2225270054696B /* ScheduleViews.swift */; };
 		1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E212F2238D80054696B /* CalendarManager.swift */; };
 		1AD49E262F2398020054696B /* DailyWisdomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E252F2398020054696B /* DailyWisdomView.swift */; };
@@ -80,6 +82,8 @@
 		1A411CDA2F214B6800845878 /* AttachmentListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentListView.swift; sourceTree = "<group>"; };
 		1A6755842F254EC7004B2BBD /* InvoiceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvoiceDetailView.swift; sourceTree = "<group>"; };
 		1A6755862F255677004B2BBD /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
+		1A6755882F255B43004B2BBD /* FileDispatchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDispatchSheet.swift; sourceTree = "<group>"; };
+		1A67558A2F255CF9004B2BBD /* UniversalSelectionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalSelectionViews.swift; sourceTree = "<group>"; };
 		1AD49E1E2F2225270054696B /* ScheduleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViews.swift; sourceTree = "<group>"; };
 		1AD49E202F2237F30054696B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1AD49E212F2238D80054696B /* CalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarManager.swift; sourceTree = "<group>"; };
@@ -140,6 +144,8 @@
 			isa = PBXGroup;
 			children = (
 				1AD49E202F2237F30054696B /* Info.plist */,
+				1A67558A2F255CF9004B2BBD /* UniversalSelectionViews.swift */,
+				1A6755882F255B43004B2BBD /* FileDispatchSheet.swift */,
 				1A6755862F255677004B2BBD /* SharedComponents.swift */,
 				1A6755842F254EC7004B2BBD /* InvoiceDetailView.swift */,
 				1AD582442F2545B300D422D8 /* InvoiceImportSheet.swift */,
@@ -330,6 +336,7 @@
 				1A411CCD2F20C25C00845878 /* DashboardComponents.swift in Sources */,
 				1A6755852F254ED1004B2BBD /* InvoiceDetailView.swift in Sources */,
 				1A6755872F255681004B2BBD /* SharedComponents.swift in Sources */,
+				1A6755892F255B4F004B2BBD /* FileDispatchSheet.swift in Sources */,
 				1A411CBF2F20ABFD00845878 /* LegalModels.swift in Sources */,
 				1A411CD72F213A2100845878 /* AuthenticationView.swift in Sources */,
 				1AD582452F2545B400D422D8 /* InvoiceImportSheet.swift in Sources */,
@@ -345,6 +352,7 @@
 				1A411CCB2F20C24300845878 /* ProjectListView.swift in Sources */,
 				1A411CDB2F214B6800845878 /* AttachmentListView.swift in Sources */,
 				1A411CCF2F20C27C00845878 /* AddWorkSheet.swift in Sources */,
+				1A67558B2F255CFB004B2BBD /* UniversalSelectionViews.swift in Sources */,
 				1A411CD12F20C2D200845878 /* ProfileView.swift in Sources */,
 				1A411CD52F20F8F100845878 /* AnalysisView.swift in Sources */,
 				1A411CC12F20AC9E00845878 /* ReceiptView.swift in Sources */,
