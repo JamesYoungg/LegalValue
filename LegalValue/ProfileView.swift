@@ -75,8 +75,8 @@ struct ProfileView: View {
                         
                         // 3. 底部版本信息
                         VStack(spacing: 6) {
-                            Text("律值 LegalValue v13.2").font(.caption).bold()
-                            Text("Designed for Independent Lawyers").font(.caption2)
+                            Text("律值 测试版").font(.caption).bold()
+                            Text("为中国万千独立律师设计").font(.caption2)
                         }
                         .foregroundStyle(.secondary)
                         // 增加与上方菜单的间距

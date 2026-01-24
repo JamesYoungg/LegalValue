@@ -163,6 +163,7 @@ struct ProjectListView: View {
             }
         }
         .padding(.horizontal)
+        .buttonStyle(.plain)
     }
     
     var filteredCases: [LegalCase] {

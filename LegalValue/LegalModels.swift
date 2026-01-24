@@ -54,7 +54,6 @@ enum HearingResult: String, Codable, CaseIterable {
     }
 }
 
-// MARK: - [全局唯一] 安全颜色映射函数
 func safeColor(name: String) -> Color {
     switch name {
     case "green": return .green
@@ -115,7 +114,6 @@ final class LegalCase {
         self.revenueCap = revenueCap; self.costLimit = costLimit; self.isArchived = isArchived
     }
     
-    // 统计逻辑
     var totalHours: Double { items.filter { $0.type == .time }.reduce(0) { $0 + $1.value } }
     var totalCost: Double { items.filter { $0.type == .cost }.reduce(0) { $0 + $1.value } }
     var totalIncome: Double { items.filter { $0.type == .income }.reduce(0) { $0 + $1.value } }
@@ -142,5 +140,81 @@ final class FlowTag {
     var id: UUID = UUID(); var name: String; var icon: String; var type: ItemType; var isSystem: Bool; var order: Int
     init(name: String, icon: String, type: ItemType, isSystem: Bool = false, order: Int = 0) {
         self.name = name; self.icon = icon; self.type = type; self.isSystem = isSystem; self.order = order
+    }
+}
+
+// MARK: - 🧾 票据助手模型
+
+enum InvoiceStatus: String, Codable, CaseIterable {
+    case unused = "未使用"
+    case locked = "报销锁定"
+    case used = "已核销"
+    case expired = "已过期"
+    
+    var color: Color {
+        switch self {
+        case .unused: return .blue
+        case .locked: return .orange
+        case .used: return .gray
+        case .expired: return .red
+        }
+    }
+}
+
+@Model
+final class InvoiceItem {
+    var id: UUID = UUID()
+    var createDate: Date = Date()
+    
+    // 核心字段
+    var invoiceNumber: String // 发票号码
+    var invoiceCode: String?  // 发票代码
+    var issueDate: Date       // 开票日期
+    var amount: Double        // 价税合计
+    var sellerName: String    // 销售方名称
+    var category: String      // 类目
+    
+    var status: InvoiceStatus = InvoiceStatus.unused
+    var note: String = ""
+    
+    // 原始凭证
+    @Attribute(.externalStorage) var imageData: Data?
+    var isPDF: Bool = false
+    
+    var reimbursementBatch: ReimbursementBatch?
+    
+    init(number: String, date: Date, amount: Double, seller: String, category: String, image: Data? = nil, isPDF: Bool = false) {
+        self.invoiceNumber = number
+        self.issueDate = date
+        self.amount = amount
+        self.sellerName = seller
+        self.category = category
+        self.imageData = image
+        self.isPDF = isPDF
+    }
+    
+    // ✅ 新增：支持传入天数的过期检查
+    func checkExpiry(validDays: Int) -> Bool {
+        let deadline = Calendar.current.date(byAdding: .day, value: validDays, to: issueDate) ?? Date()
+        let warningDate = Calendar.current.date(byAdding: .day, value: -30, to: deadline)! // 提前30天预警
+        return status == InvoiceStatus.unused && Date() > warningDate
+    }
+}
+
+@Model
+final class ReimbursementBatch {
+    var id: UUID = UUID()
+    var createDate: Date = Date()
+    var targetAmount: Double
+    var actualAmount: Double
+    var note: String = ""
+    
+    @Relationship(deleteRule: .nullify, inverse: \InvoiceItem.reimbursementBatch)
+    var invoices: [InvoiceItem] = []
+    
+    init(target: Double, actual: Double, note: String) {
+        self.targetAmount = target
+        self.actualAmount = actual
+        self.note = note
     }
 }
