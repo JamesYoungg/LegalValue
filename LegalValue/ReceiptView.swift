@@ -422,9 +422,9 @@ struct ReceiptHeader: View {
         let sorted = grouped.map { (key, val) in (key, val.reduce(0) { $0 + $1.value }) }.sorted { $0.1 > $1.1 }
         var result: [ChartData] = []
         let colors: [Color] = [.blue, .teal, .indigo, .gray]
-        for (index, item) in sorted.prefix(4).enumerated() {
-            result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
-        }
+        for (index, item) in sorted.enumerated() {
+                result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
+            }
         return result
     }
 
@@ -437,9 +437,9 @@ struct ReceiptHeader: View {
         var result: [ChartData] = []
         // 修改点：成本采用绿色系
         let colors: [Color] = [Color(hex: "1B4D3E"), Color(hex: "276b57"), Color(hex: "428e76"), .gray]
-        for (index, item) in sorted.prefix(4).enumerated() {
-            result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
-        }
+        for (index, item) in sorted.enumerated() {
+                result.append(ChartData(name: item.0, value: item.1, percentage: item.1/total, color: colors[index % colors.count]))
+            }
         return result
     }
 }
@@ -488,14 +488,17 @@ struct InfoBlock: View {
 }
 
 struct SmartPieChart: View {
-    let data: [ChartData]; let colorScheme: Color
+    let data: [ChartData]
+    let colorScheme: Color // 这个参数保留，虽然这里不再直接用它，以免报错
+    
     var body: some View {
         Chart(data) { item in
             SectorMark(angle: .value("V", item.value), innerRadius: .ratio(0.65), angularInset: 1.5)
-                .cornerRadius(3).foregroundStyle(by: .value("N", item.name))
+                .cornerRadius(3)
+                // 核心修改：直接使用我们在数据处理时分配好的颜色，不再变淡
+                .foregroundStyle(item.color)
         }
         .chartLegend(.hidden)
-        .chartForegroundStyleScale(range: (0..<data.count).map { i in colorScheme.opacity(1.0 - Double(i) * 0.15) })
     }
 }
 
@@ -503,7 +506,7 @@ struct ChartLegendList: View {
     let data: [ChartData]; let unit: String
     var body: some View {
         VStack(spacing: 4) {
-            ForEach(data.prefix(4)) { item in
+            ForEach(data) { item in
                 HStack(spacing: 8) {
                     Text(item.name).font(.caption2).lineLimit(1).frame(width: 105, alignment: .leading).foregroundStyle(.secondary)
                     GeometryReader { g in
