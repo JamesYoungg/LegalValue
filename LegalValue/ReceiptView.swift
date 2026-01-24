@@ -275,7 +275,7 @@ private struct ReceiptExportView: View {
             .background(Color.white)
             
             VStack(spacing: 4) {
-                Text("由 律值 LegalValue 生成").font(.caption2).bold()
+                Text("由 律值 生成").font(.caption2).bold()
                 Text("量化你的法律价值").font(.system(size: 8)).tracking(2)
             }
             .foregroundStyle(.secondary)
@@ -291,7 +291,7 @@ private struct ReceiptExportView: View {
 struct ReceiptHeader: View {
     let legalCase: LegalCase
     
-    var profitTitle: String { legalCase.isArchived ? "最终结算利润" : "当前预估净值" }
+    var profitTitle: String { legalCase.isArchived ? "最终结算利润" : "预计案件净收益" }
     var profitValue: Double {
         if legalCase.isArchived { return legalCase.totalIncome - legalCase.totalCost }
         else { return legalCase.projectedProfit }
@@ -324,9 +324,9 @@ struct ReceiptHeader: View {
                     
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         InfoBlock(title: "投入时间", value: "\(String(format: "%.1f", legalCase.totalHours))h", icon: "clock", color: .blue)
-                        InfoBlock(title: "历经时长", value: "\(legalCase.durationDays)天", icon: "calendar", color: .orange)
-                        InfoBlock(title: "已支成本", value: "¥\(Int(legalCase.totalCost).formatted())", icon: "creditcard", color: Color(hex: "1B4D3E")) // 修改点：成本为绿
-                        InfoBlock(title: "办案效率", value: "¥\(Int(legalCase.realHourlyRate).formatted())", icon: "bolt.fill", color: .purple)
+                        InfoBlock(title: "历经时长", value: "\(legalCase.durationDays)天", icon: "calendar", color: .blue)
+                        InfoBlock(title: "已支成本", value: "¥\(Int(legalCase.totalCost).formatted())", icon: "creditcard", color: .blue) // 修改点：成本为绿
+                        InfoBlock(title: "本案时薪", value: "¥\(Int(legalCase.realHourlyRate).formatted())", icon: "bolt.fill", color: .blue)
                     }
                 }
             }
@@ -340,7 +340,7 @@ struct ReceiptHeader: View {
                 SectionContainer {
                     VStack(spacing: 12) {
                         HStack {
-                            Text("已收律师费比率").font(.caption).bold().foregroundStyle(.secondary)
+                            Text("案款回收进度").font(.caption).bold().foregroundStyle(.secondary)
                             Spacer()
                             HStack(spacing: 2) {
                                 Text("¥\(Int(legalCase.validFeeIncome))").bold()
@@ -537,7 +537,7 @@ struct StampView: View {
     let rating: CaseRating
     var color: Color { rating == .excellent || rating == .good ? Color(red: 0.84, green: 0.0, blue: 0.08) : (rating == .normal ? .orange : .gray) }
     var text: String {
-        switch rating { case .excellent: return "高值 S"; case .good: return "优质 A"; case .normal: return "平值 B"; case .bad: return "亏损 C" }
+        switch rating { case .excellent: return "高值 S"; case .good: return "优质 A"; case .normal: return "平值 B"; case .bad: return "低效 C" }
     }
     var body: some View {
         ZStack {

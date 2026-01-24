@@ -77,7 +77,7 @@ struct AuthenticationView: View {
                     .fontDesign(.serif)
                 
                 // 2. 修改 Slogan：更新为新文案
-                Text("计算每一秒正义的真实代价")
+                Text("量化你的法律价值")
                     .font(.body)
                     .foregroundStyle(.gray)
                     .tracking(2)

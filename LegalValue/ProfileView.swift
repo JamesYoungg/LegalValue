@@ -2,8 +2,8 @@ import SwiftUI
 
 struct ProfileView: View {
     // MARK: - 数据持久化 (User Preferences)
-    @AppStorage("userName") private var userName = "陈律师"
-    @AppStorage("userTitle") private var userTitle = "独立律师 / 合伙人"
+    @AppStorage("userName") private var userName = "范律师"
+    @AppStorage("userTitle") private var userTitle = "独立律师 "
     @AppStorage("userLocation") private var userLocation = "中国 · 南京"
     @AppStorage("userMotto") private var userMotto = "受人之托，忠人之事"
     @AppStorage("isVIPUser") private var isVIPUser = false
@@ -51,7 +51,7 @@ struct ProfileView: View {
                             // ✨ [新增] 律所管理费配置入口
                             MenuRow(
                                 icon: "building.columns.fill",
-                                title: "律所管理费配置",
+                                title: "律所抽成比例设置",
                                 value: commissionRate > 0 ? "\(Int(commissionRate * 100))%" : "未设置",
                                 color: Color(red: 0.8, green: 0.2, blue: 0.2) // 醒目深红
                             ) {

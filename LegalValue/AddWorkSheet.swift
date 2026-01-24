@@ -81,7 +81,7 @@ struct AddWorkSheet: View {
                 
                 Section("财务预算") {
                     TextField("合同总额", text: $revenueCap).keyboardType(.decimalPad)
-                    TextField("成本红线", text: $costLimit).keyboardType(.decimalPad)
+                    TextField("支出上限", text: $costLimit).keyboardType(.decimalPad)
                 }
                 
                 Section("备注") { TextEditor(text: $note).frame(height: 80) }

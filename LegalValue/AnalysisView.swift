@@ -64,7 +64,7 @@ struct AnalysisView: View {
                     }
                 }
             }
-            .navigationTitle("数据决策")
+            .navigationTitle("执业概览")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $isSharing) {
                 if let image = exportedImage {
@@ -103,7 +103,7 @@ struct AnalysisView: View {
                     StatCard(title: "净利润", value: "¥\(Int(m.current.profit).formatted())", icon: "banknote", color: m.current.profit >= 0 ? .red : Color(hex: "1B4D3E"), growth: m.growth.profit, showGrowth: selectedPeriod != .all)
                     // 支出：深绿
                     StatCard(title: "总支出", value: "¥\(Int(m.current.expense).formatted())", icon: "arrow.down.square", color: Color(hex: "1B4D3E"), growth: m.growth.expense, showGrowth: selectedPeriod != .all, inverseGrowthColor: true)
-                    StatCard(title: "工时投入", value: "\(Int(m.current.hours))h", icon: "clock", color: Color(hex: "475569"), growth: m.growth.hours, showGrowth: selectedPeriod != .all)
+                    StatCard(title: "精力分配", value: "\(Int(m.current.hours))h", icon: "clock", color: Color(hex: "475569"), growth: m.growth.hours, showGrowth: selectedPeriod != .all)
                     StatCard(title: "平均时薪", value: "¥\(Int(m.current.hourlyRate))", icon: "hourglass", color: Color(hex: "475569"), growth: m.growth.hourlyRate, showGrowth: selectedPeriod != .all)
                 }
                 
@@ -113,7 +113,7 @@ struct AnalysisView: View {
                 
                 TrendChartSection(title: "支出趋势", icon: "chart.line.downtrend.xyaxis", data: chartData, keyPath: \.expense, color: Color(hex: "1B4D3E"), intervals: intervals, smartXAxis: smartXAxis)
 
-                TrendChartSection(title: "工时投入趋势", icon: "clock.badge.checkmark.fill", data: chartData, keyPath: \.hours, color: Color(hex: "475569"), intervals: intervals, smartXAxis: smartXAxis)
+                TrendChartSection(title: "接案趋势", icon: "clock.badge.checkmark.fill", data: chartData, keyPath: \.hours, color: Color(hex: "475569"), intervals: intervals, smartXAxis: smartXAxis)
             }
             .padding(20).background(Color.white).cornerRadius(16).padding(.horizontal)
             
@@ -145,7 +145,7 @@ struct AnalysisView: View {
             }.padding(.horizontal)
             
             VStack(alignment: .leading, spacing: 16) {
-                Label("金牌项目 (本期营收)", systemImage: "crown.fill").font(.headline).foregroundStyle(.yellow)
+                Label("创收排行", systemImage: "crown.fill").font(.headline).foregroundStyle(.yellow)
                 VStack(spacing: 0) {
                     if rankingData.revenue.isEmpty {
                         ContentUnavailableView("暂无营收项目", systemImage: "trophy", description: Text("加油！创造更多价值")).frame(height: 120)

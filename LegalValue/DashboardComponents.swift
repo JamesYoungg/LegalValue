@@ -35,7 +35,7 @@ struct MiniStatView: View {
             
             VStack(spacing: 12) {
                 StatCardCompact(
-                    title: "预估标的总额",
+                    title: "当前预计创收总额",
                     value: "¥\(Int(totalCap).formatted())",
                     icon: "chart.bar.fill",
                     color: .black,

@@ -36,7 +36,7 @@ struct EditItemSheet: View {
                 // 1. 类型切换
                 HStack(spacing: 0) {
                     TypeSegment(title: "投入时间", type: .time, selected: type) { type = .time }
-                    TypeSegment(title: "硬性支出", type: .cost, selected: type) { type = .cost }
+                    TypeSegment(title: "办案成本", type: .cost, selected: type) { type = .cost }
                     TypeSegment(title: "实际回款", type: .income, selected: type) { type = .income }
                 }
                 .padding()
