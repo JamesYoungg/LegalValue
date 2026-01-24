@@ -109,7 +109,7 @@ struct ProjectListView: View {
                 Button("删除", role: .destructive) { if let c = caseToDelete { modelContext.delete(c) } }
                 Button("取消", role: .cancel) {}
             } message: { Text("警告：此操作将永久抹除案件及所有关联流水。") }
-            .environment(\.locale, .init(identifier: "zh-Hans"))
+                .environment(\.locale, .init(identifier: "zh-Hans"))
         }
     }
     
@@ -171,20 +171,38 @@ struct ProjectListView: View {
         return list.sorted { sortOption == .dateDesc ? $0.createDate > $1.createDate : $0.revenueCap > $1.revenueCap }
     }
     
-    // MARK: - 真实数据注入 (江苏青年律师·生存奋斗版)
+    // MARK: - 真实数据注入 (稳定防崩版)
         private func injectRealisticData() {
-            // 1. 彻底清洗旧数据
-            try? modelContext.delete(model: LegalCase.self)
-            try? modelContext.delete(model: FlowItem.self)
-            try? modelContext.delete(model: Hearing.self)
-            try? modelContext.save()
+            print("⚡️ 开始重置数据...")
+            
+            // 🛑 1. 【安全清洗】使用批量删除 API (不会触发 UI 崩溃)
+            // 必须按顺序：先删子表(流水/日程)，最后删主表(案件)
+            do {
+                // A. 先清理所有关联的子数据
+                try? modelContext.delete(model: FlowItem.self)
+                try? modelContext.delete(model: Hearing.self)
+                try? modelContext.delete(model: InvoiceItem.self)     // 如果有
+                try? modelContext.delete(model: CaseAttachment.self)  // 如果有
+                try? modelContext.delete(model: AttachmentFolder.self)// 如果有
+                
+                // B. 最后清理主表
+                try modelContext.delete(model: LegalCase.self)
+                
+                // ✅ C. 强制保存，确保数据瞬间清空
+                try modelContext.save()
+                print("✅ 旧数据已安全清空")
+                
+            } catch {
+                print("❌ 清空数据失败: \(error)")
+                // 如果删除失败，绝对不要继续添加，防止重复
+                return
+            }
 
+            // 🟢 2. 开始注入新数据
             let calendar = Calendar.current
             let now = Date()
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "yyyy-MM-dd HH:mm"
             
-            // --- 辅助函数 ---
+            // --- 辅助函数 (保持不变) ---
             func addFlow(to legalCase: LegalCase, offset: Int, name: String, type: ItemType, value: Double, note: String = "") {
                 guard let d = calendar.date(byAdding: .day, value: offset, to: now) else { return }
                 let item = FlowItem(date: d, name: name, type: type, value: value, note: note)
@@ -202,31 +220,28 @@ struct ProjectListView: View {
                     type: type,
                     summary: summary,
                     result: result,
-                    isPinned: offset > 0 && offset < 7 // 一周内的置顶
+                    isPinned: offset > 0 && offset < 7
                 )
                 h.legalCase = legalCase
                 modelContext.insert(h)
             }
 
             // ==========================================
-            // CASE 1: 劳动争议 (年轻律师的“口粮”案)
-            // 状态：进行中 | 坐标：南京建邺 | 收费：8,000元
-            // 特点：跑腿多，文书繁琐，利润薄
+            // 下面是数据生成逻辑 (保持不变)
             // ==========================================
+            
+            // CASE 1: 劳动争议
             let case1 = LegalCase(
                 name: "张某诉某科技公司违法辞退仲裁",
                 createDate: calendar.date(byAdding: .month, value: -2, to: now)!,
                 caseType: "仲裁",
                 revenueCap: 8000,
-                costLimit: 1000 // 成本控制极严
+                costLimit: 1000
             )
             case1.caseNumber = "宁建劳人仲案(2026) 102号"
             modelContext.insert(case1)
             
-            // 收入
             addFlow(to: case1, offset: -55, name: "律师费(全额)", type: .income, value: 8000, note: "亲友介绍，优惠价")
-            
-            // 支出 (>5项)
             addFlow(to: case1, offset: -55, name: "地铁通勤", type: .cost, value: 4, note: "往返律所")
             addFlow(to: case1, offset: -50, name: "打印费", type: .cost, value: 45, note: "证据材料一式三份")
             addFlow(to: case1, offset: -48, name: "EMS快递", type: .cost, value: 12, note: "寄送立案材料")
@@ -234,7 +249,6 @@ struct ProjectListView: View {
             addFlow(to: case1, offset: -30, name: "打车费", type: .cost, value: 38, note: "赶时间去调档")
             addFlow(to: case1, offset: -10, name: "快餐", type: .cost, value: 25, note: "加班外卖")
             
-            // 工时 (>10项)
             addFlow(to: case1, offset: -60, name: "案情咨询", type: .time, value: 1.5, note: "电话沟通，安抚情绪")
             addFlow(to: case1, offset: -58, name: "当面会谈", type: .time, value: 2.0, note: "签署委托手续，收集证据原件")
             addFlow(to: case1, offset: -55, name: "证据梳理", type: .time, value: 3.5, note: "整理微信聊天记录和考勤表")
@@ -247,15 +261,10 @@ struct ProjectListView: View {
             addFlow(to: case1, offset: -5, name: "法律检索", type: .time, value: 1.5, note: "检索本地区类似判例")
             addFlow(to: case1, offset: -1, name: "代理词大纲", type: .time, value: 1.0, note: "准备庭审提纲")
             
-            // 日程 (过去 & 未来)
             addHearing(to: case1, offset: -30, hour: 14, loc: "雨花台区市监局", type: .other, summary: "调取对方公司工商内档", result: .other)
-            addHearing(to: case1, offset: 2, hour: 9, loc: "建邺区劳动仲裁委 第二仲裁庭", type: .hearing, summary: "正式开庭：重点质证考勤记录真实性") // 未来急办
+            addHearing(to: case1, offset: 2, hour: 9, loc: "建邺区劳动仲裁委 第二仲裁庭", type: .hearing, summary: "正式开庭：重点质证考勤记录真实性")
 
-            // ==========================================
-            // CASE 2: 交通事故 (典型的“跑量”案)
-            // 状态：进行中 | 坐标：苏州吴中 | 收费：1.5万 (风险代理预收少)
-            // 特点：周期长，鉴定烦
-            // ==========================================
+            // CASE 2: 交通事故
             let case2 = LegalCase(
                 name: "刘某机动车交通事故责任纠纷",
                 createDate: calendar.date(byAdding: .month, value: -3, to: now)!,
@@ -267,8 +276,6 @@ struct ProjectListView: View {
             modelContext.insert(case2)
 
             addFlow(to: case2, offset: -80, name: "前期启动费", type: .income, value: 3000, note: "剩余款项执行回款后支付")
-
-            // 支出
             addFlow(to: case2, offset: -70, name: "高铁二等座", type: .cost, value: 110, note: "往返苏州")
             addFlow(to: case2, offset: -70, name: "市内交通", type: .cost, value: 40, note: "地铁转公交")
             addFlow(to: case2, offset: -60, name: "鉴定费垫付", type: .cost, value: 2500, note: "代客户垫付，后期追偿")
@@ -276,7 +283,6 @@ struct ProjectListView: View {
             addFlow(to: case2, offset: -20, name: "邮寄立案", type: .cost, value: 15, note: "寄给吴中法院")
             addFlow(to: case2, offset: -5, name: "文印费", type: .cost, value: 35, note: "彩印伤残照片")
 
-            // 工时
             addFlow(to: case2, offset: -85, name: "接案面谈", type: .time, value: 2.0, note: "查看事故认定书")
             addFlow(to: case2, offset: -80, name: "前往交警队", type: .time, value: 3.0, note: "复印驾驶证行驶证保单")
             addFlow(to: case2, offset: -75, name: "前往医院", type: .time, value: 4.0, note: "调取住院病历、片子")
@@ -289,15 +295,10 @@ struct ProjectListView: View {
             addFlow(to: case2, offset: -5, name: "证据目录制作", type: .time, value: 2.5, note: "分类整理医疗费票据")
             addFlow(to: case2, offset: -1, name: "庭前准备", type: .time, value: 1.0, note: "检查原件是否齐全")
 
-            // 日程
             addHearing(to: case2, offset: -70, hour: 10, loc: "苏州大学司法鉴定中心", type: .other, summary: "伤残等级鉴定", result: .other)
             addHearing(to: case2, offset: 7, hour: 14, loc: "苏州市吴中区人民法院 第四法庭", type: .hearing, summary: "第一次开庭，保险公司大概率申请重新鉴定")
 
-            // ==========================================
-            // CASE 3: 轻微刑事辩护 (年轻律师练手案)
-            // 状态：进行中 | 坐标：南京玄武 | 收费：1.2万
-            // 特点：流程快，会见多
-            // ==========================================
+            // CASE 3: 轻微刑事辩护
             let case3 = LegalCase(
                 name: "王某危险驾驶罪一审辩护",
                 createDate: calendar.date(byAdding: .day, value: -20, to: now)!,
@@ -309,8 +310,6 @@ struct ProjectListView: View {
             modelContext.insert(case3)
             
             addFlow(to: case3, offset: -18, name: "律师费", type: .income, value: 12000, note: "一次性付清")
-            
-            // 支出
             addFlow(to: case3, offset: -15, name: "打车去看守所", type: .cost, value: 60, note: "江宁看守所较远")
             addFlow(to: case3, offset: -15, name: "回程拼车", type: .cost, value: 30, note: "省钱拼车")
             addFlow(to: case3, offset: -10, name: "阅卷光盘费", type: .cost, value: 10, note: "检察院收取")
@@ -318,7 +317,6 @@ struct ProjectListView: View {
             addFlow(to: case3, offset: -5, name: "印制辩护词", type: .cost, value: 20, note: "一式三份")
             addFlow(to: case3, offset: -2, name: "给家属寄文件", type: .cost, value: 12, note: "寄送取保通知书")
 
-            // 工时
             addFlow(to: case3, offset: -19, name: "家属接待", type: .time, value: 2.0, note: "了解抓捕经过")
             addFlow(to: case3, offset: -15, name: "首次会见", type: .time, value: 4.0, note: "包含排队时间，核实口供")
             addFlow(to: case3, offset: -12, name: "联系承办检察官", type: .time, value: 0.5, note: "电话询问进度")
@@ -331,31 +329,24 @@ struct ProjectListView: View {
             addFlow(to: case3, offset: -2, name: "庭前准备", type: .time, value: 1.0, note: "整理着装、证件")
             addFlow(to: case3, offset: -1, name: "送达起诉书副本", type: .time, value: 2.0, note: "去法院领取")
 
-            // 日程
             addHearing(to: case3, offset: -15, hour: 14, loc: "南京市第三看守所", type: .meeting, summary: "首次会见，核实是否饮酒", result: .other)
             addHearing(to: case3, offset: -7, hour: 10, loc: "玄武区检察院", type: .meeting, summary: "见证签署认罪认罚具结书", result: .other)
             addHearing(to: case3, offset: 3, hour: 9, loc: "玄武区法院 第三法庭", type: .hearing, summary: "速裁程序开庭，争取缓刑")
 
-            // ==========================================
-            // CASE 4: 离婚纠纷 (已归档 - 历史业绩)
-            // 状态：已归档 | 坐标：无锡 | 收费：2.5万
-            // 特点：情感消耗大，最终调解结案
-            // ==========================================
+            // CASE 4: 离婚纠纷 (已归档)
             let case4 = LegalCase(
                 name: "陈某诉李某离婚纠纷",
                 createDate: calendar.date(byAdding: .month, value: -6, to: now)!,
                 caseType: "民事",
                 revenueCap: 25000,
                 costLimit: 3000,
-                isArchived: true // 设定为归档
+                isArchived: true
             )
             case4.caseNumber = "(2025) 苏0213 民初 88号"
             modelContext.insert(case4)
 
             addFlow(to: case4, offset: -180, name: "首期律师费", type: .income, value: 15000, note: "合同签定")
             addFlow(to: case4, offset: -30, name: "尾款律师费", type: .income, value: 10000, note: "调解结案后支付")
-
-            // 支出
             addFlow(to: case4, offset: -170, name: "高铁费", type: .cost, value: 90, note: "去无锡调查")
             addFlow(to: case4, offset: -170, name: "不动产查档", type: .cost, value: 50, note: "查询房产登记信息")
             addFlow(to: case4, offset: -150, name: "咖啡厅消费", type: .cost, value: 120, note: "与当事人长时间面谈")
@@ -363,7 +354,6 @@ struct ProjectListView: View {
             addFlow(to: case4, offset: -90, name: "快递费", type: .cost, value: 15, note: "寄法院")
             addFlow(to: case4, offset: -60, name: "停车费", type: .cost, value: 20, note: "法院停车")
 
-            // 工时
             addFlow(to: case4, offset: -179, name: "情感疏导", type: .time, value: 3.0, note: "客户情绪激动")
             addFlow(to: case4, offset: -175, name: "起草离婚协议", type: .time, value: 2.5, note: "第一版草案")
             addFlow(to: case4, offset: -170, name: "财产线索调查", type: .time, value: 4.0, note: "跑银行、不动产中心")
@@ -376,16 +366,11 @@ struct ProjectListView: View {
             addFlow(to: case4, offset: -60, name: "签署调解书", type: .time, value: 2.0, note: "法院领取")
             addFlow(to: case4, offset: -30, name: "协助执行", type: .time, value: 3.0, note: "配合办理房产过户")
 
-            // 历史日程 (归档案件只有过去的日程)
             addHearing(to: case4, offset: -120, hour: 9, loc: "梁溪区法院 第五谈话室", type: .other, summary: "庭前证据交换", result: .other)
             addHearing(to: case4, offset: -90, hour: 14, loc: "梁溪区法院 家事法庭", type: .hearing, summary: "第一次开庭，双方情绪激动", result: .other)
             addHearing(to: case4, offset: -60, hour: 10, loc: "梁溪区法院 调解室", type: .hearing, summary: "签署调解协议", result: .settlement)
 
-            // ==========================================
-            // CASE 5: 常年法律顾问 (已归档 - 去年项目)
-            // 状态：已归档 | 坐标：南京 | 收费：2万/年
-            // 特点：细水长流，琐碎咨询
-            // ==========================================
+            // CASE 5: 常年法律顾问 (已归档)
             let case5 = LegalCase(
                 name: "某文化传媒公司2025年度常法",
                 createDate: calendar.date(byAdding: .year, value: -1, to: now)!,
@@ -398,8 +383,6 @@ struct ProjectListView: View {
             
             addFlow(to: case5, offset: -360, name: "顾问费(上半年)", type: .income, value: 10000)
             addFlow(to: case5, offset: -180, name: "顾问费(下半年)", type: .income, value: 10000)
-
-            // 支出
             addFlow(to: case5, offset: -350, name: "铜牌制作", type: .cost, value: 200, note: "顾问单位铜牌")
             addFlow(to: case5, offset: -300, name: "快递合同", type: .cost, value: 12, note: "审核后寄回")
             addFlow(to: case5, offset: -200, name: "打车去公司", type: .cost, value: 45, note: "紧急会议")
@@ -407,7 +390,6 @@ struct ProjectListView: View {
             addFlow(to: case5, offset: -50, name: "节日伴手礼", type: .cost, value: 150, note: "维护客户关系")
             addFlow(to: case5, offset: -10, name: "档案装订", type: .cost, value: 30, note: "年度工作报告")
 
-            // 工时 (日常琐碎)
             addFlow(to: case5, offset: -350, name: "劳动合同审核", type: .time, value: 2.0, note: "修改竞业限制条款")
             addFlow(to: case5, offset: -340, name: "日常咨询", type: .time, value: 0.5, note: "微信回复考勤问题")
             addFlow(to: case5, offset: -320, name: "租赁合同审查", type: .time, value: 1.5, note: "新办公室租赁")
@@ -420,12 +402,13 @@ struct ProjectListView: View {
             addFlow(to: case5, offset: -50, name: "年度总结", type: .time, value: 1.5, note: "整理年度服务记录")
             addFlow(to: case5, offset: -20, name: "续约谈判", type: .time, value: 1.0, note: "沟通明年报价")
 
-            // 历史日程
             addHearing(to: case5, offset: -100, hour: 14, loc: "客户公司会议室", type: .other, summary: "全员《广告法》合规培训", result: .other)
 
+            // 3. 最后保存
             try? modelContext.save()
-        }}
-
+            print("✅ 新数据注入完成")
+        }
+    }
 // MARK: - ✨ [补全] 项目卡片组件 (此前丢失的部分)
 struct ProjectCardView: View {
     let legalCase: LegalCase

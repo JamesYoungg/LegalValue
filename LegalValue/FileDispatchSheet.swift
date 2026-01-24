@@ -70,7 +70,7 @@ struct FileDispatchSheet: View {
                         DispatchButton(
                             title: "识别法院传票",
                             subtitle: "关联案件并自动添加日程",
-                            icon: "gavel.fill",
+                            icon: "gavel",
                             color: .purple
                         ) { onSelect(.summons) }
                         
