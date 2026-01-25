@@ -3,7 +3,7 @@ import SwiftData
 import PDFKit
 import Vision
 
-// MARK: - 1. 通用案件选择器 (保持不变)
+// MARK: - 1. 通用案件选择器
 struct CasePickerSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -25,7 +25,8 @@ struct CasePickerSheet: View {
             List {
                 Section {
                     Button { showCreateCase = true } label: {
-                        Label("新建案件", systemImage: "plus.circle.fill").font(.headline)
+                        Label("新建案件", systemImage: "plus.circle.fill")
+                            .font(.headline)
                     }
                 }
                 Section("选择现有案件") {
@@ -33,13 +34,16 @@ struct CasePickerSheet: View {
                         ContentUnavailableView("暂无案件", systemImage: "briefcase")
                     } else {
                         ForEach(cases) { legalCase in
-                            Button { onCaseSelected(legalCase) } label: {
+                            Button {
+                                onCaseSelected(legalCase)
+                            } label: {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(legalCase.name).font(.headline)
                                         Text(legalCase.caseType).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
+                                    // 传票用 scroll 图标，附件用 folder
                                     Image(systemName: mode == .summons ? "scroll" : "folder")
                                         .foregroundStyle(mode == .summons ? .purple.opacity(0.5) : .orange.opacity(0.5))
                                 }
@@ -51,7 +55,9 @@ struct CasePickerSheet: View {
             }
             .navigationTitle(mode == .summons ? "关联案件" : "选择归档案件")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
             .alert("新建案件", isPresented: $showCreateCase) {
                 TextField("案件名称", text: $newCaseName)
                 Button("取消", role: .cancel) { }
@@ -65,7 +71,7 @@ struct CasePickerSheet: View {
     }
 }
 
-// MARK: - 2. 文件夹选择与保存器 (修复保存失败)
+// MARK: - 2. 文件夹选择与保存器 (附件归档专用)
 struct FolderPickerSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -79,11 +85,21 @@ struct FolderPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("目标案件") { Text(legalCase.name).font(.headline) }
+                Section("目标案件") {
+                    Text(legalCase.name).font(.headline)
+                }
+                
                 Section("选择文件夹") {
-                    Button { saveFile(to: nil) } label: { Label("根目录 /", systemImage: "folder.fill") }
+                    Button {
+                        saveFile(to: nil)
+                    } label: {
+                        Label("根目录 /", systemImage: "folder.fill")
+                    }
+                    
                     ForEach(legalCase.rootFolders) { folder in
-                        Button { saveFile(to: folder) } label: {
+                        Button {
+                            saveFile(to: folder)
+                        } label: {
                             HStack {
                                 Image(systemName: "folder.fill").foregroundStyle(.orange)
                                 Text(folder.name)
@@ -91,6 +107,7 @@ struct FolderPickerSheet: View {
                         }
                     }
                 }
+                
                 Section {
                     Button("新建文件夹") {
                         let newFolder = AttachmentFolder(name: "新建文件夹 \(Date().formatted(date: .numeric, time: .omitted))", legalCase: legalCase)
@@ -101,22 +118,32 @@ struct FolderPickerSheet: View {
             .navigationTitle("保存位置")
             .navigationBarTitleDisplayMode(.inline)
             .disabled(isSaving)
-            .overlay { if isSaving { ProgressView("正在保存...") } }
-            .alert("保存成功", isPresented: $saveSuccess) { Button("完成") { dismiss() } }
+            .overlay {
+                if isSaving { ProgressView("正在保存...") }
+            }
+            .alert("保存成功", isPresented: $saveSuccess) {
+                Button("完成") { dismiss() }
+            }
         }
     }
     
     func saveFile(to folder: AttachmentFolder?) {
         isSaving = true
-        // ✅ 修复：因为是本地副本，直接读取即可，无需 SecurityScope
+        
         do {
             let data = try Data(contentsOf: fileURL)
-            let attachment = CaseAttachment(name: fileURL.lastPathComponent, type: .general, data: data)
+            
+            let attachment = CaseAttachment(
+                name: fileURL.lastPathComponent,
+                type: .general,
+                data: data
+            )
             attachment.legalCase = legalCase
             attachment.folder = folder
             
             modelContext.insert(attachment)
             try modelContext.save()
+            
             saveSuccess = true
         } catch {
             print("Save error: \(error)")
@@ -125,7 +152,7 @@ struct FolderPickerSheet: View {
     }
 }
 
-// MARK: - 3. 传票确认页 (修复版：增加保存成功提示)
+// MARK: - 3. 传票确认页 (修复版：高精度识别 + 成功弹窗)
 struct SummonsConfirmSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -136,8 +163,6 @@ struct SummonsConfirmSheet: View {
     @State private var hearingDate = Date()
     @State private var location = ""
     @State private var isRecognizing = false
-    
-    // ✅ 新增：控制成功提示弹窗
     @State private var showSuccessAlert = false
     
     var body: some View {
@@ -170,7 +195,6 @@ struct SummonsConfirmSheet: View {
             .onAppear {
                 recognizeContent()
             }
-            // ✅ 新增：保存成功的弹窗
             .alert("已添加日程", isPresented: $showSuccessAlert) {
                 Button("完成") { dismiss() }
             } message: {
@@ -179,77 +203,32 @@ struct SummonsConfirmSheet: View {
         }
     }
     
+    // 调用高精度解析器
     func recognizeContent() {
         isRecognizing = true
+        
+        guard let data = try? Data(contentsOf: fileURL) else {
+            isRecognizing = false
+            return
+        }
+        
         Task {
-            var fullText = ""
+            var result: ParsedSummonsData?
             
             if fileURL.pathExtension.lowercased() == "pdf" {
-                if let pdf = PDFDocument(url: fileURL) {
-                    let pageCount = pdf.pageCount
-                    for i in 0..<pageCount {
-                        fullText += pdf.page(at: i)?.string ?? ""
-                    }
-                }
+                result = SummonsParser.shared.parsePDF(data: data)
             } else {
-                fullText = await recognizeImageText(url: fileURL)
+                result = await SummonsParser.shared.parseImage(data: data)
             }
             
-            print("提取到的文字: \(fullText)")
-            
-            let datePattern = #"(\d{4}[年\-\.]\d{1,2}[月\-\.]\d{1,2}[日]?)"#
-            if let range = fullText.range(of: datePattern, options: .regularExpression) {
-                let dateStr = String(fullText[range])
-                if let date = parseDate(dateStr) {
-                    await MainActor.run { self.hearingDate = date }
+            await MainActor.run {
+                if let res = result {
+                    if let d = res.courtTime { self.hearingDate = d }
+                    if let l = res.location { self.location = l }
                 }
-            }
-            
-            let lines = fullText.components(separatedBy: .newlines)
-            for line in lines {
-                if line.contains("法院") || line.contains("法庭") || line.contains("仲裁") {
-                    let loc = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if loc.count < 30 {
-                        await MainActor.run { self.location = loc }
-                        break
-                    }
-                }
-            }
-            
-            await MainActor.run { isRecognizing = false }
-        }
-    }
-    
-    func recognizeImageText(url: URL) async -> String {
-        guard let image = UIImage(contentsOfFile: url.path),
-              let cgImage = image.cgImage else { return "" }
-        
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                guard let observations = request.results as? [VNRecognizedTextObservation] else {
-                    continuation.resume(returning: "")
-                    return
-                }
-                let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-                continuation.resume(returning: text)
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            
-            try? VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-        }
-    }
-    
-    func parseDate(_ dateStr: String) -> Date? {
-        let formatter = DateFormatter()
-        let formats = ["yyyy年MM月dd日", "yyyy-MM-dd", "yyyy.MM.dd"]
-        for format in formats {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: dateStr.replacingOccurrences(of: "日", with: "")) {
-                return date
+                self.isRecognizing = false
             }
         }
-        return nil
     }
     
     func saveSummons() {
@@ -271,8 +250,6 @@ struct SummonsConfirmSheet: View {
         modelContext.insert(hearing)
         
         try? modelContext.save()
-        
-        // ✅ 修改：不直接退出，而是显示弹窗
         showSuccessAlert = true
     }
 }

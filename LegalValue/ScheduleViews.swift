@@ -345,7 +345,7 @@ struct ScheduleDetailView: View {
                     
                     // 5. 案件状态
                     HStack {
-                        Text("案件状态:")
+                        Text("所属案件:")
                         Text(hearing.legalCase?.name ?? "未关联")
                             .foregroundStyle(.blue)
                     }
