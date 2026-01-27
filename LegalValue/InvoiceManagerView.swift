@@ -21,12 +21,15 @@ struct InvoiceManagerView: View {
     @State private var showImportSheet = false
     @State private var showSmartPickSheet = false
     
-    // ✅ 新增：用于记录当前正在编辑的发票
+    // 用于记录当前正在编辑的发票
     @State private var editingInvoice: InvoiceItem?
     
     // 统计
     var totalUnusedAmount: Double { unusedInvoices.reduce(0) { $0 + $1.amount } }
     var expiringCount: Int { unusedInvoices.filter { $0.checkExpiry(validDays: validityDays) }.count }
+    
+    // 统一配色
+    let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
     
     var body: some View {
         NavigationStack {
@@ -53,7 +56,6 @@ struct InvoiceManagerView: View {
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) { deleteInvoice(invoice) } label: { Label("删除", systemImage: "trash") }
                                     
-                                    // ✅ 新增：编辑按钮
                                     Button {
                                         editingInvoice = invoice
                                     } label: {
@@ -77,7 +79,6 @@ struct InvoiceManagerView: View {
                                         Label("删除", systemImage: "trash")
                                     }
                                     
-                                    // ✅ 新增：编辑按钮
                                     Button {
                                         editingInvoice = invoice
                                     } label: {
@@ -101,11 +102,20 @@ struct InvoiceManagerView: View {
             .navigationTitle("票据助手")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // MARK: - 左侧：设置按钮 (图标+文字)
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettingsSheet = true } label: { Image(systemName: "gearshape") }
+                    Button { showSettingsSheet = true } label: {
+                        InvoiceToolButton(icon: "gearshape", text: "设置")
+                    }
+                    .foregroundStyle(carbonBlack)
                 }
+                
+                // MARK: - 右侧：录入按钮 (图标+文字)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showImportSheet = true } label: { Image(systemName: "plus") }
+                    Button { showImportSheet = true } label: {
+                        InvoiceToolButton(icon: "plus.circle.fill", text: "录入")
+                    }
+                    .foregroundStyle(carbonBlack)
                 }
             }
             .sheet(isPresented: $showImportSheet) { InvoiceImportSheet() }
@@ -114,7 +124,6 @@ struct InvoiceManagerView: View {
                 ValiditySettingSheet(days: $validityDays)
                     .presentationDetents([.height(350)])
             }
-            // ✅ 新增：弹出编辑页面的 sheet
             .sheet(item: $editingInvoice) { invoice in
                 InvoiceEditSheet(invoice: invoice)
             }
@@ -167,6 +176,26 @@ struct InvoiceManagerView: View {
         withAnimation {
             item.status = (item.status == .unused) ? .used : .unused
         }
+    }
+}
+
+// MARK: - 私有辅助组件 (防止与其他文件冲突)
+private struct InvoiceToolButton: View {
+    let icon: String
+    let text: String
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(height: 18)
+            Text(text)
+                .font(.system(size: 9))
+                .padding(.top, 1)
+                .fixedSize()
+        }
+        .frame(width: 36, height: 32)
+        .contentShape(Rectangle())
     }
 }
 

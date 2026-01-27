@@ -105,7 +105,7 @@ struct ReceiptView: View {
                 }
             }
         }
-        // ✅ 核心修改：这里删除了旧的 .overlay，改用 .sheet 弹出新的详情页
+        // 日程详情页
         .sheet(item: $selectedScheduleEvent) { event in
             ScheduleDetailView(hearing: event)
                 .presentationDetents([.medium, .large])
@@ -113,46 +113,58 @@ struct ReceiptView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // MARK: - 核心修改：工具栏按钮布局优化
+            // 使用单个 ToolbarItem + HStack 来完全控制间距和对齐
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(destination: AttachmentListView(legalCase: legalCase)) {
-                    Image(systemName: "paperclip")
-                        .foregroundStyle(carbonBlack)
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button { showEditCaseSheet = true } label: { Label("编辑基本信息", systemImage: "pencil") }
+                HStack(spacing: 0) { // 间距设为 0，依靠按钮自身的宽度留白
+                    // 1. 附件
+                    NavigationLink(destination: AttachmentListView(legalCase: legalCase)) {
+                        ToolButtonLabel(icon: "paperclip", text: "附件")
+                    }
+                    .foregroundStyle(carbonBlack)
                     
+                    // 2. 编辑
+                    Button { showEditCaseSheet = true } label: {
+                        ToolButtonLabel(icon: "pencil", text: "编辑")
+                    }
+                    .foregroundStyle(carbonBlack)
+                    
+                    // 3. 导出
                     if let image = renderExportUIImage() {
                         ShareLink(
                             item: Image(uiImage: image),
                             preview: SharePreview("案件小票", image: Image(uiImage: image))
                         ) {
-                            Label("导出小票长图", systemImage: "square.and.arrow.up")
+                            ToolButtonLabel(icon: "square.and.arrow.up", text: "导出")
                         }
+                        .foregroundStyle(carbonBlack)
                     }
                     
-                    Divider()
-                    if !legalCase.isArchived {
-                        Button {
-                            withAnimation { legalCase.isArchived = true; try? modelContext.save() }
-                        } label: { Label("归档结算", systemImage: "archivebox") }
-                    } else {
-                        Button {
-                            withAnimation { legalCase.isArchived = false; try? modelContext.save() }
-                            dismiss()
-                        } label: { Label("恢复进行", systemImage: "arrow.uturn.backward") }
+                    // 4. 归档/恢复
+                    Button {
+                        withAnimation {
+                            legalCase.isArchived.toggle()
+                            try? modelContext.save()
+                        }
+                        if legalCase.isArchived { dismiss() }
+                    } label: {
+                        ToolButtonLabel(
+                            icon: legalCase.isArchived ? "arrow.uturn.backward" : "archivebox",
+                            text: legalCase.isArchived ? "恢复" : "办结"
+                        )
                     }
+                    .foregroundStyle(carbonBlack)
                     
-                    Divider()
+                    // 5. 删除
                     Button(role: .destructive) {
                         showDeleteCaseAlert = true
                     } label: {
-                        Label("删除案件", systemImage: "trash")
+                        ToolButtonLabel(icon: "trash", text: "删除")
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle").foregroundStyle(carbonBlack)
+                    .foregroundStyle(carbonBlack)
                 }
+                // 整体向右微调，抵消系统默认边距
+                .padding(.trailing, -8)
             }
         }
         .sheet(isPresented: $showEntrySheet) {
@@ -435,6 +447,26 @@ struct ReceiptHeader: View {
 }
 
 // MARK: - 5. 核心辅助 UI 组件
+
+// ✅ 新增：极致紧凑的按钮标签，解决高度不够的问题
+struct ToolButtonLabel: View {
+    let icon: String
+    let text: String
+    
+    var body: some View {
+        VStack(spacing: 0) { // 1. 间距设为 0
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold)) // 2. 稍微缩小图标并增加粗度
+                .frame(height: 18)       // 3. 限制图标容器高度
+            Text(text)
+                .font(.system(size: 9))  // 4. 保持小字号
+                .padding(.top, 1)        // 5. 仅加 1pt 间距
+                .fixedSize()
+        }
+        .frame(width: 40, height: 32)    // 6. 显式限制总高度为 32pt，确保放入导航栏
+        .contentShape(Rectangle())
+    }
+}
 
 struct SectionContainer<Content: View>: View {
     let content: Content

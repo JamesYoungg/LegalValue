@@ -35,6 +35,9 @@ struct AnalysisView: View {
     let quarters = [1, 2, 3, 4]
     let months = Array(1...12)
     
+    // 统一配色
+    let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
+    
     var body: some View {
         NavigationStack {
             ZStack {
@@ -48,16 +51,16 @@ struct AnalysisView: View {
                     .padding(.top)
                 }
                 .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    Button(action: shareAsImage) {
-                                        // [修改] 使用更显著的实心下载图标
-                                        Image(systemName: "arrow.down.circle.fill")
-                                            .font(.system(size: 28)) // 加大尺寸，使其更显眼
-                                            .foregroundStyle(.blue)  // 或者使用 Color(hex: "1B4D3E") 呼应您的主题色
-                                            .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1) // 增加一点立体感
-                                    }
-                                }
-                            }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        // MARK: - 按钮修改：直接复用 ReceiptView 中定义的 ToolButtonLabel
+                        Button(action: shareAsImage) {
+                            ToolButtonLabel(icon: "arrow.down.circle", text: "保存")
+                        }
+                        .foregroundStyle(carbonBlack)
+                        // 稍微向右微调，抵消系统默认边距，与下方内容对齐
+                        .padding(.trailing, -4)
+                    }
+                }
             }
             .navigationTitle("执业概览")
             .navigationBarTitleDisplayMode(.inline)
@@ -185,21 +188,6 @@ struct AnalysisView: View {
             self.exportedImage = image
             self.isSharing = true
         }
-    }
-
-    private var vipPlaceholder: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Image(systemName: "lock.shield.fill").font(.system(size: 80)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
-            VStack(spacing: 12) {
-                Text("数据决策 Pro").font(.title).bold()
-                Text("解锁全维度分析及可视化报表。").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
-            }
-            Button { withAnimation { isVIPUser = true } } label: {
-                Text("解锁 Pro 功能").font(.headline).frame(maxWidth: .infinity).padding().background(Color(red: 0.11, green: 0.11, blue: 0.12)).foregroundStyle(.white).clipShape(Capsule())
-            }.padding(.horizontal, 40)
-            Spacer()
-        }.background(Color.white)
     }
     
     @AxisContentBuilder

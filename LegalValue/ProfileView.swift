@@ -8,11 +8,10 @@ struct ProfileView: View {
     @AppStorage("userMotto") private var userMotto = "受人之托，忠人之事"
     @AppStorage("isVIPUser") private var isVIPUser = false
     
-    // ✨ [新增] 存储律所抽成比例 (0.0 ~ 1.0)
-    @AppStorage("commissionRate") private var commissionRate: Double = 0.0
+    // ⚠️ 已移除 commissionRate 相关存储，请在工作台页面重新定义
     
     @State private var showEditSheet = false
-    @State private var showCommissionSheet = false // ✨ [新增] 控制弹窗
+    // ⚠️ 已移除 showCommissionSheet 状态
     
     // 视觉常量
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
@@ -48,17 +47,7 @@ struct ProfileView: View {
                             
                             Divider().padding(.leading, 50)
                             
-                            // ✨ [新增] 律所管理费配置入口
-                            MenuRow(
-                                icon: "building.columns.fill",
-                                title: "律所抽成比例设置",
-                                value: commissionRate > 0 ? "\(Int(commissionRate * 100))%" : "未设置",
-                                color: Color(red: 0.8, green: 0.2, blue: 0.2) // 醒目深红
-                            ) {
-                                showCommissionSheet = true
-                            }
-                            
-                            Divider().padding(.leading, 50)
+                            // ⚠️ 原“律所抽成比例设置”入口已移除
                             
                             MenuRow(icon: "icloud.fill", title: "数据同步", value: "已开启", color: .blue)
                             Divider().padding(.leading, 50)
@@ -89,8 +78,12 @@ struct ProfileView: View {
             .navigationTitle("我")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // MARK: - 右侧：编辑按钮 (图标+文字)
                 ToolbarItem(placement: .primaryAction) {
-                    Button("编辑") { showEditSheet = true }
+                    Button { showEditSheet = true } label: {
+                        ProfileToolButton(icon: "pencil", text: "编辑")
+                    }
+                    .foregroundStyle(carbonBlack)
                 }
             }
             .sheet(isPresented: $showEditSheet) {
@@ -102,12 +95,28 @@ struct ProfileView: View {
                 )
                 .presentationDetents([.medium])
             }
-            // ✨ [新增] 管理费设置弹窗
-            .sheet(isPresented: $showCommissionSheet) {
-                CommissionSettingSheet(rate: $commissionRate)
-                    .presentationDetents([.height(300)])
-            }
+            // ⚠️ 已移除 CommissionSettingSheet 弹窗
         }
+    }
+}
+
+// MARK: - 私有辅助组件 (防止与其他文件冲突)
+private struct ProfileToolButton: View {
+    let icon: String
+    let text: String
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(height: 18)
+            Text(text)
+                .font(.system(size: 9))
+                .padding(.top, 1)
+                .fixedSize()
+        }
+        .frame(width: 36, height: 32)
+        .contentShape(Rectangle())
     }
 }
 
@@ -199,54 +208,6 @@ struct EditProfileSheet: View {
             }
             .navigationTitle("编辑资料").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-        }
-    }
-}
-
-// ✨ [新增] 独立的设置小弹窗组件
-struct CommissionSettingSheet: View {
-    @Binding var rate: Double
-    @Environment(\.dismiss) private var dismiss
-    
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 30) {
-                VStack(spacing: 10) {
-                    Text("自动预提比例")
-                        .font(.headline)
-                    Text("新建案件时，将按此比例自动生成一笔“律所管理费”支出记录。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-                .padding(.top, 20)
-                
-                VStack(spacing: 10) {
-                    Text("\(Int(rate * 100))%")
-                        .font(.system(size: 48, weight: .bold, design: .rounded))
-                        .foregroundStyle(.blue)
-                    
-                    Slider(value: $rate, in: 0...0.5, step: 0.01) {
-                        Text("比例")
-                    } minimumValueLabel: {
-                        Text("0%")
-                    } maximumValueLabel: {
-                        Text("50%")
-                    }
-                    .tint(.blue)
-                    .padding(.horizontal, 40)
-                }
-                
-                Spacer()
-            }
-            .navigationTitle("财务配置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
-            }
         }
     }
 }
