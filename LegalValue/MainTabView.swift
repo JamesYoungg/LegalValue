@@ -19,19 +19,28 @@ struct MainTabView: View {
                 }
                 .tag(1)
             
+            // 2. 日程
+            ScheduleTab() // 确保名字对应
+                .tabItem {
+                    Label("日程", systemImage: "calendar")
+                }
+                .tag(2)
+            
             // Tab 3: 数据分析
             AnalysisView()
                 .tabItem {
                     Label("分析", systemImage: "chart.xyaxis.line")
                 }
-                .tag(2)
+                .tag(3)
             
             // Tab 4: 我的
             ProfileView()
                 .tabItem {
                     Label("我的", systemImage: "person.crop.circle")
                 }
-                .tag(3)
+                .tag(4)
+            
+            
         }
         // 设置 Tab栏 的强调色 (可选，根据你的 App 主题色调整)
         .tint(.blue)
