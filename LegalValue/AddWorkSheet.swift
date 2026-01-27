@@ -33,8 +33,12 @@ struct AddWorkSheet: View {
             Form {
                 // MARK: - 核心信息区
                 Section("基本信息") {
-                    TextField("案件名称 (必填)", text: $name)
-                    TextField("案号 (可选)", text: $caseNumber)
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("案件名称 (必填)", text: $name)
+                        Text("例如：张三诉李四民间借贷纠纷")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     
                     Picker("案件类型", selection: $selectedType) {
                         ForEach(standardTypes, id: \.self) { type in
@@ -49,10 +53,22 @@ struct AddWorkSheet: View {
                     }
                 }
                 
+                
                 // MARK: - 财务配置
-                Section("财务预算") {
-                    TextField("合同总额", text: $revenueCap).keyboardType(.decimalPad)
-                    TextField("支出上限", text: $costLimit).keyboardType(.decimalPad)
+                Section("财务信息") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("合同总额", text: $revenueCap).keyboardType(.decimalPad)
+                        Text("委托合同约定的律师费总额")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("支出上限", text: $costLimit).keyboardType(.decimalPad)
+                        Text("设定办案成本红线，用于超支预警")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 
                 // MARK: - 备注

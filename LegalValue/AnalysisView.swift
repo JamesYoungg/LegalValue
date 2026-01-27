@@ -27,17 +27,15 @@ struct AnalysisView: View {
     @State private var selectedQuarter: Int = (Calendar.current.component(.month, from: Date()) - 1) / 3 + 1
     @State private var selectedMonth: Int = Calendar.current.component(.month, from: Date())
     
-    // 导出相关状态
-    @State private var exportedImage: UIImage?
-    @State private var isSharing = false
+    // MARK: - 核心修复：预渲染图片缓存
+    // 只要这个变量有值，导出按钮就会点亮，且导出的图片绝对不是空白的
+    @State private var cachedUIImage: UIImage?
     
     // MARK: - 数据源定义
     let years = Array((2023...2030).reversed())
     let quarters = [1, 2, 3, 4]
     let months = Array(1...12)
     
-    // 统一配色
-    let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
     let paperWhite = Color(red: 0.95, green: 0.95, blue: 0.97)
     
     var body: some View {
@@ -46,13 +44,13 @@ struct AnalysisView: View {
                 paperWhite.ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    // MARK: - 1. 顶部控制台
+                    // MARK: - 1. 顶部控制台 (传入 cachedUIImage)
                     ControlDeck(
                         selectedPeriod: $selectedPeriod,
                         selectedYear: $selectedYear,
                         selectedQuarter: $selectedQuarter,
                         selectedMonth: $selectedMonth,
-                        onExport: shareAsImage,
+                        exportImage: cachedUIImage, // 传入预生成的图片
                         years: years,
                         quarters: quarters,
                         months: months
@@ -63,7 +61,7 @@ struct AnalysisView: View {
                     
                     ScrollView {
                         VStack(spacing: 24) {
-                            // 使用提取出来的纯展示视图，传入实时计算的数据
+                            // 实时预览视图
                             ReportTemplateView(
                                 metrics: metrics,
                                 chartData: chartData,
@@ -84,19 +82,28 @@ struct AnalysisView: View {
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $isSharing) {
-                if let image = exportedImage {
-                    ShareSheet(items: [image])
+            
+            // MARK: - 核心修复：自动触发预渲染
+            // 监听任何筛选条件的变化，自动重新生成图片
+            .task(id: selectedPeriod) { await generateSnapshot() }
+            .task(id: selectedYear)   { await generateSnapshot() }
+            .task(id: selectedQuarter){ await generateSnapshot() }
+            .task(id: selectedMonth)  { await generateSnapshot() }
+            .onAppear {
+                // 首次进入时，给予 Charts 引擎 0.5秒 的布局时间
+                // 彻底解决 "首次进入点击即白屏" 的问题
+                Task {
+                    try? await Task.sleep(nanoseconds: 500 * 1_000_000) // 0.5s
+                    await generateSnapshot()
                 }
             }
         }
     }
-
-    // MARK: - 导出功能 (终极修复版)
+    
+    // MARK: - 核心修复：快照生成逻辑
     @MainActor
-    private func shareAsImage() {
-        // 1. 在主线程立刻计算出所有数据的快照 (Snapshot)
-        // 这一步确保传递给渲染器的数据是绝对存在的，而不是依赖视图的计算属性
+    private func generateSnapshot() {
+        // 1. 捕获当前数据的快照 (Snapshot)
         let snapshotMetrics = self.metrics
         let snapshotChartData = self.chartData
         let snapshotHeatmap = self.workHeatmapData
@@ -106,9 +113,10 @@ struct AnalysisView: View {
         let snapshotRanking = self.rankingData
         let snapshotPeriod = self.selectedPeriod
         let snapshotIntervals = self.intervals
+        let snapshotFindCase = self.findCase
         
-        // 2. 创建一个全新的、纯静态的 View 实例用于渲染
-        // 这个 View 不包含任何 @Query 或 @State，纯粹展示传入的数据
+        // 2. 创建用于渲染的静态 View
+        // 必须配置明确的 frame 和 background，否则可能透明或尺寸错误
         let contentToExport = ReportTemplateView(
             metrics: snapshotMetrics,
             chartData: snapshotChartData,
@@ -120,28 +128,24 @@ struct AnalysisView: View {
             selectedPeriod: snapshotPeriod,
             intervals: snapshotIntervals,
             smartXAxis: smartXAxis,
-            findCase: findCase // 传递查找函数闭包
+            findCase: snapshotFindCase
         )
-        .frame(width: 375) // 强制宽度
-        .background(Color(red: 0.96, green: 0.96, blue: 0.97))
-        .environment(\.colorScheme, .light)
-        // 强制禁用所有子视图的动画，防止截取到 Chart 动画过程中的空白帧
-        .transaction { $0.animation = nil }
+        .frame(width: 375) // 锁定宽度，模拟手机屏幕
+        .background(Color(red: 0.96, green: 0.96, blue: 0.97)) // 显式背景色
+        .environment(\.colorScheme, .light) // 强制浅色模式
         
-        // 3. 渲染
+        // 3. 执行渲染
         let renderer = ImageRenderer(content: contentToExport)
-        renderer.scale = UIScreen.main.scale // 确保高清
-        renderer.proposedSize = .init(width: 375, height: nil) // 显式告知布局引擎尺寸
+        renderer.scale = UIScreen.main.scale
+        renderer.proposedSize = .init(width: 375, height: nil)
         
+        // 4. 保存结果
         if let image = renderer.uiImage {
-            self.exportedImage = image
-            self.isSharing = true
-        } else {
-            print("Export failed")
+            self.cachedUIImage = image
         }
     }
     
-    // MARK: - 数据计算逻辑
+    // MARK: - 数据计算逻辑 (保持不变)
     @AxisContentBuilder
     var smartXAxis: some AxisContent {
         switch selectedPeriod {
@@ -213,7 +217,6 @@ struct AnalysisView: View {
         return DashboardMetrics(income: inc, expense: exp, profit: prf, hours: hrs, margin: inc > 0 ? prf/inc : 0, hourlyRate: hrs > 0 ? prf/hrs : 0)
     }
     
-    // 定义辅助数据结构
     struct TimeSeriesPoint: Identifiable { var id = UUID(); var date: Date; var income: Double = 0; var expense: Double = 0; var hours: Double = 0; var count: Int = 0 }
     
     var normalizedTimeSeries: [TimeSeriesPoint] {
@@ -278,8 +281,7 @@ struct AnalysisView: View {
     }
 }
 
-// MARK: - 独立的报表模板视图 (核心修复：纯展示，无状态)
-// 这个视图专门负责渲染，不进行任何计算，确保导出时所见即所得
+// MARK: - 独立的报表模板视图 (保持纯净)
 struct ReportTemplateView<Axis: AxisContent>: View {
     let metrics: (current: DashboardMetrics, growth: DashboardMetrics)
     let chartData: [AnalysisView.TimeSeriesPoint]
@@ -315,7 +317,6 @@ struct ReportTemplateView<Axis: AxisContent>: View {
                     isFullWidth: true
                 )
                 
-                // 使用 Grid 替代 LazyVGrid 确保立即渲染
                 Grid(horizontalSpacing: 16, verticalSpacing: 16) {
                     GridRow {
                         StatCard(title: "净利润", value: "¥\(Int(m.current.profit).formatted())", icon: "banknote", color: m.current.profit >= 0 ? .red : Color(hex: "1B4D3E"), growth: m.growth.profit, showGrowth: selectedPeriod != .all)
@@ -400,13 +401,15 @@ struct ReportTemplateView<Axis: AxisContent>: View {
     }
 }
 
-// MARK: - ControlDeck 组件 (独立子菜单)
+// MARK: - 修复后的 ControlDeck
 struct ControlDeck: View {
     @Binding var selectedPeriod: AnalysisView.PeriodType
     @Binding var selectedYear: Int
     @Binding var selectedQuarter: Int
     @Binding var selectedMonth: Int
-    var onExport: () -> Void
+    
+    // 接收预生成的图片，而不是回调闭包
+    let exportImage: UIImage?
     
     let years: [Int]
     let quarters: [Int]
@@ -476,12 +479,22 @@ struct ControlDeck: View {
             }
             .layoutPriority(1)
             
-            Button(action: onExport) {
-                VStack(spacing: 4) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .bold))
-                    Text("导出").font(.system(size: 10, weight: .medium))
+            // MARK: - 替换为 ShareLink (彻底解决白屏)
+            if let image = exportImage {
+                ShareLink(item: Image(uiImage: image), preview: SharePreview("经营报表", image: Image(uiImage: image))) {
+                    VStack(spacing: 4) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .bold))
+                        Text("导出").font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(.white).frame(width: 52, height: 52).background(Color(red: 0.11, green: 0.11, blue: 0.12)).clipShape(RoundedRectangle(cornerRadius: 12)).shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
                 }
-                .foregroundStyle(.white).frame(width: 52, height: 52).background(Color(red: 0.11, green: 0.11, blue: 0.12)).clipShape(RoundedRectangle(cornerRadius: 12)).shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            } else {
+                // 加载状态
+                VStack(spacing: 4) {
+                    ProgressView().controlSize(.mini).tint(.white)
+                    Text("生成中").font(.system(size: 8, weight: .medium))
+                }
+                .foregroundStyle(.white).frame(width: 52, height: 52).background(Color.gray).clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
         .padding(.horizontal).padding(.top, 8).padding(.bottom, 8)
@@ -551,12 +564,6 @@ struct StructureSection: View {
         let colors: [Color] = [.blue, .red, .orange, .purple, .pink, .yellow, .teal, .green]
         return colors[index % colors.count]
     }
-}
-
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 struct StatCard: View {
