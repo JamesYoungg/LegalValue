@@ -18,9 +18,6 @@ struct ProjectListView: View {
     @AppStorage("isVIPUser") private var isVIPUser = false
     @Query private var totalCases: [LegalCase]
     
-    // 控制周刊卡片
-    @AppStorage("showWeeklyNews") private var showWeeklyNews = true
-    
     // 存储律所抽成比例 (0.0 ~ 1.0)
     @AppStorage("commissionRate") private var commissionRate: Double = 0.0
     
@@ -41,55 +38,81 @@ struct ProjectListView: View {
                 Color(red: 0.95, green: 0.95, blue: 0.97).ignoresSafeArea()
                 
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 20) {
                         
-                        // MARK: - 1. 每日律言
+                        // MARK: - 1. 核心概览 (财务指标)
                         if searchText.isEmpty {
-                            DailyWisdomView()
+                            ProjectOverviewCard(cases: activeCases, title: "工作台概览")
                                 .padding(.horizontal)
                                 .padding(.top, 10)
-                        }
-                        
-                        // MARK: - 2. 核心内容区域
-                        if filteredCases.isEmpty {
-                            // --- 空状态引导 ---
-                            if searchText.isEmpty {
-                                VStack(spacing: 24) {
-                                    ContentUnavailableView(
-                                        "暂无进行中工作",
-                                        systemImage: "briefcase",
-                                        description: Text("点击右上角 + 开始你的第一个案件")
+                            
+                            // MARK: - 2. 头部功能区 (新增/提成/归档) - 气泡卡片样式
+                            VStack(spacing: 12) {
+                                // 第一行：新增案件 (高频操作，通栏大卡片)
+                                Button { showAddSheet = true } label: {
+                                    ActionBubbleCard(
+                                        icon: "plus.circle.fill",
+                                        iconColor: .blue,
+                                        title: "新增案件",
+                                        subtitle: "创建新的委托与案号",
+                                        isFullWidth: true
                                     )
-                                    .frame(height: 200)
+                                }
+                                
+                                // 第二行：提成设置 + 历史归档 (双列布局)
+                                HStack(spacing: 12) {
+                                    Button { showCommissionSheet = true } label: {
+                                        ActionBubbleCard(
+                                            icon: "building.columns.fill",
+                                            iconColor: carbonBlack,
+                                            title: "提成配置",
+                                            subtitle: "律所管理费",
+                                            isFullWidth: false
+                                        )
+                                    }
                                     
-                                    if !isVIPUser {
-                                        limitProgressBar.opacity(0.8)
+                                    Button {
+                                        // 触发收起键盘
+                                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                        navigationPath.append(NavigationTarget.archived)
+                                    } label: {
+                                        ActionBubbleCard(
+                                            icon: "archivebox.fill",
+                                            iconColor: .orange,
+                                            title: "历史归档",
+                                            subtitle: "查看已办结",
+                                            isFullWidth: false
+                                        )
                                     }
                                 }
-                                .padding(.top, 20)
+                            }
+                            .padding(.horizontal)
+                            
+                            if !isVIPUser {
+                                limitProgressBar
+                            }
+                        }
+                        
+                        // MARK: - 3. 核心内容区域 (列表)
+                        if filteredCases.isEmpty {
+                            if searchText.isEmpty {
+                                // 初始空状态：不显示额外的 EmptyView，因为上面已经有很大的功能按钮了
+                                // 可以在这里加个简单的提示
+                                Text("暂无进行中案件，请点击上方“新增案件”")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 20)
                             } else {
                                 ContentUnavailableView.search(text: searchText)
                             }
                         } else {
-                            // --- 有数据状态 ---
-                            if searchText.isEmpty {
-                                MiniStatView(cases: activeCases, title: "进行中概览")
-                                    .padding(.horizontal)
-                                
-                                if !isVIPUser {
-                                    limitProgressBar
-                                }
-                            }
-                            
-                            // MARK: - 3. 聚合列表卡片
+                            // MARK: - 聚合列表卡片
                             VStack(spacing: 0) {
-                                // 3.1 列表头
+                                // 3.1 列表头 (仅保留排序)
                                 listHeader
                                     .padding(.top, 20)
-                                    .padding(.bottom, 12) // 增加底部间距，替代丑陋的 Divider
+                                    .padding(.bottom, 12)
                                     .padding(.horizontal, 20)
-                                
-                                // ❌ 删除了 Divider()，用自然间距代替
                                 
                                 // 3.2 案件列表
                                 caseList
@@ -99,7 +122,7 @@ struct ProjectListView: View {
                             .background(Color.white)
                             .cornerRadius(16)
                             .shadow(color: .black.opacity(0.03), radius: 8, x: 0, y: 4)
-                            .padding(.horizontal) // 整体卡片的外边距
+                            .padding(.horizontal)
                         }
                     }
                     .padding(.bottom, 80)
@@ -113,25 +136,16 @@ struct ProjectListView: View {
                 if target == .archived { ArchivedListView() }
             }
             .toolbar {
-                // 左侧：重置
+                // 左侧：重置 (仅保留这个在顶部，其他的都下沉了)
                 ToolbarItem(placement: .topBarLeading) {
                     Button { injectRealisticData() } label: {
-                        ProjectToolButton(icon: "sparkles", text: "重置")
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                            Text("重置演示")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.purple)
                     }
-                    .foregroundStyle(.purple)
-                }
-                
-                // 右侧：提成 & 新增
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button { showCommissionSheet = true } label: {
-                        ProjectToolButton(icon: "building.columns.fill", text: "提成")
-                    }
-                    .foregroundStyle(carbonBlack)
-                    
-                    Button { showAddSheet = true } label: {
-                        ProjectToolButton(icon: "plus.circle.fill", text: "新增")
-                    }
-                    .foregroundStyle(carbonBlack)
                 }
             }
             .sheet(isPresented: $showAddSheet) { AddWorkSheet() }
@@ -144,6 +158,56 @@ struct ProjectListView: View {
                 Button("取消", role: .cancel) {}
             } message: { Text("警告：此操作将永久抹除案件及所有关联流水。") }
                 .environment(\.locale, .init(identifier: "zh-Hans"))
+        }
+    }
+    
+    // MARK: - 组件：功能气泡卡片 (ActionBubbleCard)
+    struct ActionBubbleCard: View {
+        let icon: String
+        let iconColor: Color
+        let title: String
+        let subtitle: String
+        let isFullWidth: Bool
+        
+        var body: some View {
+            HStack(spacing: 14) {
+                // 图标底托
+                ZStack {
+                    Circle()
+                        .fill(iconColor.opacity(0.1))
+                        .frame(width: 44, height: 44)
+                    
+                    Image(systemName: icon)
+                        .font(.system(size: 20))
+                        .foregroundStyle(iconColor)
+                }
+                
+                // 文字信息
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12)) // 黑字
+                    
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                
+                Spacer()
+                
+                // 箭头指示
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.gray.opacity(0.3))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .cornerRadius(16)
+            // 独立的投影效果
+            .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 3)
         }
     }
     
@@ -164,30 +228,30 @@ struct ProjectListView: View {
     }
     
     var listHeader: some View {
-        HStack(alignment: .center) { // 改为 Center 对齐
-            Text("案件明细")
+        HStack(alignment: .center) {
+            Text("项目明细列表")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(carbonBlack) // 标题黑字
             
             Spacer()
             
-            // MARK: - 更加显眼的胶囊按钮
-            HStack(spacing: 12) {
-                Menu {
-                    Picker("排序", selection: $sortOption) {
-                        Label("按创建时间", systemImage: "calendar").tag(SortOption.dateDesc)
-                        Label("按标的金额", systemImage: "yensign.circle").tag(SortOption.moneyDesc)
-                    }
-                } label: {
-                    HeaderCapsuleButton(icon: "arrow.up.arrow.down", text: "排序")
+            // 仅保留排序按钮，样式优化
+            Menu {
+                Picker("排序", selection: $sortOption) {
+                    Label("按创建时间", systemImage: "calendar").tag(SortOption.dateDesc)
+                    Label("按标的金额", systemImage: "yensign.circle").tag(SortOption.moneyDesc)
                 }
-                
-                Button {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    navigationPath.append(NavigationTarget.archived)
-                } label: {
-                    HeaderCapsuleButton(icon: "checkmark.circle", text: "办结")
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.arrow.down")
+                    Text("排序")
                 }
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(carbonBlack) // 按钮黑字
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.gray.opacity(0.1))
+                .clipShape(Capsule())
             }
         }
     }
@@ -199,10 +263,10 @@ struct ProjectListView: View {
                     ProjectCardView(legalCase: c, isCard: false)
                         .background(Color(red: 0.97, green: 0.97, blue: 0.98))
                         .cornerRadius(12)
-                        // 给小卡片加一点点边框，增加层次感
+                        // 细微边框增强层次
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.black.opacity(0.03), lineWidth: 1)
+                                .stroke(Color.black.opacity(0.02), lineWidth: 1)
                         )
                 }
                 .contextMenu {
@@ -263,7 +327,7 @@ struct ProjectListView: View {
     }
 }
 
-// MARK: - 组件
+// MARK: - 基础组件
 struct ProjectCardView: View {
     let legalCase: LegalCase
     var isCard: Bool = true
@@ -307,13 +371,7 @@ struct ProjectCardView: View {
                 }.padding(.vertical, 4)
             }
             if !legalCase.items.isEmpty {
-                // ✨ 优化：使用虚线分割，更符合卡片设计
-                DashedLine()
-                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [4]))
-                    .frame(height: 1)
-                    .foregroundStyle(.gray.opacity(0.3))
-                    .padding(.vertical, 4)
-                
+                Divider().opacity(0.5)
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(legalCase.items.sorted { $0.date > $1.date }.prefix(2).enumerated()), id: \.element.id) { idx, item in
                         HStack {
@@ -342,36 +400,6 @@ struct ProjectCardView: View {
 
 // MARK: - 私有辅助组件
 
-// ✅ 新增：显眼的胶囊按钮，用于列表头
-private struct HeaderCapsuleButton: View {
-    let icon: String
-    let text: String
-    
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-            Text(text)
-        }
-        .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(.primary.opacity(0.8))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.gray.opacity(0.1)) // 浅灰背景，显眼但柔和
-        .clipShape(Capsule())
-    }
-}
-
-// 顶部工具栏按钮保持原样
-private struct ProjectToolButton: View {
-    let icon: String; let text: String
-    var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(height: 18)
-            Text(text).font(.system(size: 9)).padding(.top, 1).fixedSize()
-        }.frame(width: 36, height: 32).contentShape(Rectangle())
-    }
-}
-
 struct TagView: View {
     let text: String; let color: Color
     var body: some View { Text(text).font(.system(size: 9, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.1)).foregroundStyle(color).cornerRadius(4) }
@@ -390,12 +418,109 @@ struct CommissionSettingSheet: View {
     }
 }
 
-// ✅ 新增：虚线组件
-struct DashedLine: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: 0))
-        path.addLine(to: CGPoint(x: rect.width, y: 0))
-        return path
+// ✅ 私有概览组件 (精简版)
+private struct ProjectOverviewCard: View {
+    let cases: [LegalCase]
+    let title: String
+    
+    var totalCap: Double { cases.reduce(0) { $0 + $1.revenueCap } }
+    var totalIncome: Double { cases.reduce(0) { $0 + $1.totalIncome } }
+    var totalPending: Double { totalCap - totalIncome }
+    var count: Int { cases.count }
+    
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text(title).font(.headline).bold().foregroundStyle(.black)
+                Spacer()
+            }
+            
+            VStack(spacing: 12) {
+                ProjectStatCard(
+                    title: "当前预计创收总额",
+                    value: "¥\(Int(totalCap).formatted())",
+                    icon: "chart.bar.fill",
+                    color: .black,
+                    isFullWidth: true,
+                    trailingText: "进行中案件: \(count)"
+                )
+                
+                HStack(spacing: 12) {
+                    ProjectStatCard(
+                        title: "已收律师费",
+                        value: "¥\(Int(totalIncome).formatted())",
+                        icon: "checkmark.circle.fill",
+                        color: .red,
+                        isFullWidth: false
+                    )
+                    
+                    ProjectStatCard(
+                        title: "待收尾款",
+                        value: "¥\(Int(totalPending).formatted())",
+                        icon: "clock.arrow.circlepath",
+                        color: Color(red: 0.1, green: 0.3, blue: 0.2), // 深绿
+                        isFullWidth: false
+                    )
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.white)
+        .cornerRadius(16)
+        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
+    }
+}
+
+// ✅ 私有统计卡片
+private struct ProjectStatCard: View {
+    let title: String
+    let value: String
+    let icon: String
+    let color: Color
+    var isFullWidth: Bool
+    var trailingText: String? = nil
+    
+    var body: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.caption2)
+                        .padding(5)
+                        .background(isFullWidth ? .white.opacity(0.2) : color.opacity(0.1))
+                        .clipShape(Circle())
+                        .foregroundStyle(isFullWidth ? .white : color)
+                    
+                    Text(title)
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .foregroundStyle(isFullWidth ? .white.opacity(0.9) : .secondary)
+                }
+                
+                Text(value)
+                    .font(isFullWidth ? .title3 : .headline)
+                    .fontWeight(.bold)
+                    .foregroundStyle(isFullWidth ? .white : color)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+            }
+            
+            Spacer()
+            
+            if let text = trailingText {
+                Text(text)
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .foregroundStyle(isFullWidth ? .white.opacity(0.8) : .secondary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isFullWidth ? color : color.opacity(0.03))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isFullWidth ? Color.clear : Color.gray.opacity(0.1), lineWidth: 1)
+        )
     }
 }
