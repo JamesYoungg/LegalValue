@@ -37,33 +37,30 @@ struct AnalysisView: View {
     
     // 统一配色
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
+    let paperWhite = Color(red: 0.95, green: 0.95, blue: 0.97)
     
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.96, green: 0.96, blue: 0.97).ignoresSafeArea()
+                paperWhite.ignoresSafeArea()
                 
-                // [核心修改] 移除 isVIPUser 拦截，所有人直接看报表
-                ScrollView {
-                    VStack(spacing: 24) {
-                        reportContent
-                    }
-                    .padding(.top)
-                }
-                // MARK: - 修改：隐藏标题
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        // MARK: - 按钮修改：使用私有的 AnalysisToolButton 防止冲突
-                        Button(action: shareAsImage) {
-                            AnalysisToolButton(icon: "arrow.down.circle", text: "保存")
+                VStack(spacing: 0) {
+                    // MARK: - 1. 顶部控制栏 (筛选 + 保存)
+                    // 顶格放置，无多余留白
+                    headerControlBar
+                        .padding(.bottom, 10)
+                        .background(paperWhite) // 防止滚动穿透
+                    
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            reportContent
                         }
-                        .foregroundStyle(carbonBlack)
-                        .padding(.trailing, -4)
+                        .padding(.bottom, 40)
                     }
                 }
             }
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $isSharing) {
                 if let image = exportedImage {
                     ShareSheet(items: [image])
@@ -72,9 +69,70 @@ struct AnalysisView: View {
         }
     }
     
+    // MARK: - 顶部控制栏组件
+    var headerControlBar: some View {
+        HStack(spacing: 12) {
+            // 1. 周期切换 (Segmented Picker)
+            Picker("周期", selection: $selectedPeriod) {
+                ForEach(PeriodType.allCases, id: \.self) { type in
+                    Text(type.rawValue).tag(type)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 220) // 限制宽度，给右侧留空间
+            
+            // 2. 动态筛选器 (年份/季度/月份)
+            if selectedPeriod != .all {
+                HStack(spacing: 8) {
+                    // 年份
+                    Menu {
+                        ForEach(years, id: \.self) { y in
+                            Button("\(y)年") { selectedYear = y }
+                        }
+                    } label: {
+                        FilterButton(text: "\(selectedYear)年")
+                    }
+                    
+                    // 季度/月份
+                    if selectedPeriod == .quarter {
+                        Menu {
+                            ForEach(quarters, id: \.self) { q in
+                                Button("Q\(q)") { selectedQuarter = q }
+                            }
+                        } label: {
+                            FilterButton(text: "Q\(selectedQuarter)")
+                        }
+                    } else if selectedPeriod == .month {
+                        Menu {
+                            ForEach(months, id: \.self) { m in
+                                Button("\(m)月") { selectedMonth = m }
+                            }
+                        } label: {
+                            FilterButton(text: "\(selectedMonth)月")
+                        }
+                    }
+                }
+            }
+            
+            Spacer()
+            
+            // 3. 保存/分享按钮
+            Button(action: shareAsImage) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(carbonBlack)
+                    .padding(8)
+                    .background(Color.white)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+    
     private var reportContent: some View {
         VStack(spacing: 24) {
-            filterSection
             
             let m = metrics
             
@@ -227,28 +285,6 @@ struct AnalysisView: View {
     
     func findCase(by id: PersistentIdentifier) -> LegalCase? { allCases.first { $0.persistentModelID == id } }
     
-    var filterSection: some View {
-        VStack(spacing: 12) {
-            Picker("周期", selection: $selectedPeriod) {
-                ForEach(PeriodType.allCases, id: \.self) { type in Text(type.rawValue).tag(type) }
-            }.pickerStyle(.segmented)
-            if selectedPeriod != .all {
-                HStack {
-                    Menu { ForEach(years, id: \.self) { y in Button("\(y)年") { selectedYear = y } }
-                    } label: { FilterChip(text: "\(selectedYear)年", icon: "calendar") }
-                    if selectedPeriod == .quarter {
-                        Menu { ForEach(quarters, id: \.self) { q in Button("第 \(q) 季度") { selectedQuarter = q } }
-                        } label: { FilterChip(text: "Q\(selectedQuarter)", icon: "chart.pie") }
-                    }
-                    if selectedPeriod == .month {
-                        Menu { ForEach(months, id: \.self) { m in Button("\(m)月") { selectedMonth = m } }
-                        } label: { FilterChip(text: "\(selectedMonth)月", icon: "moon.stars") }
-                    }
-                }
-            }
-        }.padding(.horizontal).padding(.top, 10)
-    }
-    
     var intervals: (current: (start: Date, end: Date), previous: (start: Date, end: Date)) {
         let calendar = Calendar.current
         var components = DateComponents(); components.year = selectedYear
@@ -347,28 +383,30 @@ struct AnalysisView: View {
     }
 }
 
-// MARK: - 辅助子组件
+// MARK: - 辅助子组件 (私有化)
 
-// ✅ 修复：重命名为私有组件 AnalysisToolButton，防止与 ReceiptView 等文件中的 ToolButtonLabel 冲突
-private struct AnalysisToolButton: View {
-    let icon: String
+// 1. 筛选按钮
+private struct FilterButton: View {
     let text: String
     
     var body: some View {
-        VStack(spacing: 0) { // 间距设为 0，防止撑开
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold)) // 保持 14pt，清晰且不占地
-                .frame(height: 18)       // 限制图标区域高度
+        HStack(spacing: 4) {
             Text(text)
-                .font(.system(size: 9))  // 小字号提示
-                .padding(.top, 1)
-                .fixedSize()
+                .font(.subheadline)
+                .fontWeight(.medium)
+            Image(systemName: "chevron.down")
+                .font(.caption2)
         }
-        .frame(width: 40, height: 32)    // 显式限制总高度为 32pt，完美适配导航栏
-        .contentShape(Rectangle())
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
     }
 }
 
+// 2. 趋势图表区
 struct TrendChartSection<Axis: AxisContent>: View {
     let title: String; let icon: String; let data: [AnalysisView.TimeSeriesPoint]; let keyPath: KeyPath<AnalysisView.TimeSeriesPoint, Double>; let color: Color; let intervals: (current: (start: Date, end: Date), previous: (start: Date, end: Date)); let smartXAxis: Axis
     
@@ -395,6 +433,7 @@ struct TrendChartSection<Axis: AxisContent>: View {
     }
 }
 
+// 3. 结构饼图区
 struct StructureSection: View {
     let title: String; let icon: String; let data: [(type: String, value: Double)]; let colorOffset: Int; let unit: String; var themeColor: Color = .primary
     
@@ -426,6 +465,7 @@ struct StructureSection: View {
     }
 }
 
+// 4. 分享组件
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -434,21 +474,7 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-struct FilterChip: View {
-    let text: String; let icon: String
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon).font(.caption)
-            Text(text).font(.subheadline).bold()
-            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Color.white).cornerRadius(20)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-        .foregroundStyle(.primary)
-    }
-}
-
+// 5. 核心指标卡片
 struct StatCard: View {
     let title: String; let value: String; let icon: String; let color: Color
     var growth: Double? = nil; var showGrowth: Bool = false; var inverseGrowthColor: Bool = false; var isFullWidth: Bool = false

@@ -97,7 +97,6 @@ struct ProjectListView: View {
                         if filteredCases.isEmpty {
                             if searchText.isEmpty {
                                 // 初始空状态：不显示额外的 EmptyView，因为上面已经有很大的功能按钮了
-                                // 可以在这里加个简单的提示
                                 Text("暂无进行中案件，请点击上方“新增案件”")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -227,6 +226,7 @@ struct ProjectListView: View {
         .padding(12).background(Color.white).cornerRadius(12).padding(.horizontal)
     }
     
+    // MARK: - 优化后的列表头 (对齐 InvoiceManagerView)
     var listHeader: some View {
         HStack(alignment: .center) {
             Text("项目明细列表")
@@ -235,23 +235,16 @@ struct ProjectListView: View {
             
             Spacer()
             
-            // 仅保留排序按钮，样式优化
+            // ✅ 修改点：使用与票据管理一致的图标风格排序按钮
             Menu {
                 Picker("排序", selection: $sortOption) {
                     Label("按创建时间", systemImage: "calendar").tag(SortOption.dateDesc)
                     Label("按标的金额", systemImage: "yensign.circle").tag(SortOption.moneyDesc)
                 }
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.up.arrow.down")
-                    Text("排序")
-                }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(carbonBlack) // 按钮黑字
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.gray.opacity(0.1))
-                .clipShape(Capsule())
+                Image(systemName: "arrow.up.arrow.down.circle")
+                    .font(.title3)
+                    .foregroundStyle(carbonBlack)
             }
         }
     }

@@ -125,15 +125,30 @@ struct InvoiceManagerView: View {
                         
                         Divider()
                     }
-                    .background(Color(uiColor: .systemGroupedBackground)) // 保持背景色一致
+                    .background(Color(uiColor: .systemGroupedBackground))
                     
-                    // MARK: - 4. 列表区域
+                    // MARK: - 4. 列表区域 (修复空状态逻辑)
                     if filteredInvoices.isEmpty {
-                        ContentUnavailableView(
-                            searchText.isEmpty ? "暂无数据" : "无搜索结果",
-                            systemImage: "doc.text.magnifyingglass",
-                            description: Text(searchText.isEmpty ? "点击“录入发票”添加第一张" : "换个关键词试试")
-                        )
+                        VStack(spacing: 20) {
+                            if !searchText.isEmpty {
+                                // 搜索无结果
+                                ContentUnavailableView.search(text: searchText)
+                            } else if selectedSegment == 0 {
+                                // 票据池为空
+                                ContentUnavailableView(
+                                    "票据池为空",
+                                    systemImage: "doc.text.viewfinder",
+                                    description: Text("点击上方“录入发票”添加第一张")
+                                )
+                            } else {
+                                // 已核销为空 (修改点：不再提示录入)
+                                ContentUnavailableView(
+                                    "暂无核销记录",
+                                    systemImage: "tray",
+                                    description: Text("在票据池中左滑发票标记为“已用”")
+                                )
+                            }
+                        }
                         .padding(.top, 40)
                         Spacer()
                     } else {
@@ -141,7 +156,7 @@ struct InvoiceManagerView: View {
                             ForEach(filteredInvoices) { invoice in
                                 NavigationLink(destination: InvoiceDetailView(invoice: invoice)) {
                                     InvoiceRow(invoice: invoice, validityDays: validityDays)
-                                        .opacity(selectedSegment == 1 ? 0.6 : 1.0) // 已核销稍微变淡
+                                        .opacity(selectedSegment == 1 ? 0.6 : 1.0)
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) { deleteInvoice(invoice) } label: { Label("删除", systemImage: "trash") }
@@ -153,14 +168,12 @@ struct InvoiceManagerView: View {
                             }
                         }
                         .listStyle(.plain)
-                        // 让 List 背景透明，露出底色
                         .scrollContentBackground(.hidden)
                     }
                 }
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            // ✅ 新增：原生搜索框
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索发票名称、类别或金额")
             .sheet(isPresented: $showImportSheet) { InvoiceImportSheet() }
             .sheet(isPresented: $showSmartPickSheet) { SmartPickView(targetAmount: 5000) }
@@ -186,7 +199,6 @@ struct AssetHeaderCard: View {
     
     var body: some View {
         HStack(alignment: .center) {
-            // 左侧：金额
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: "lock.open.fill").font(.caption).foregroundStyle(.blue)
@@ -196,157 +208,71 @@ struct AssetHeaderCard: View {
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
             }
-            
             Spacer()
-            
-            // 右侧：智能操作
             VStack(alignment: .trailing, spacing: 8) {
                 Button(action: onSmartPick) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "wand.and.stars")
-                        Text("一键凑单")
-                    }
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.blue)
-                    .clipShape(Capsule())
+                    HStack(spacing: 4) { Image(systemName: "wand.and.stars"); Text("一键凑单") }
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color.blue).clipShape(Capsule())
                 }
-                
                 if expiringCount > 0 {
-                    HStack(spacing: 2) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                        Text("\(expiringCount)张即将过期")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
+                    HStack(spacing: 2) { Image(systemName: "exclamationmark.triangle.fill"); Text("\(expiringCount)张即将过期") }
+                        .font(.caption2).foregroundStyle(.orange)
                 }
             }
         }
-        .padding(20)
-        .background(Color.white)
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
+        .padding(20).background(Color.white).cornerRadius(16).shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
     }
 }
 
 // MARK: - 🧩 组件：功能气泡卡片 (ActionBubbleCard)
 struct ActionBubbleCard: View {
-    let icon: String
-    let iconColor: Color
-    let title: String
-    let subtitle: String
+    let icon: String; let iconColor: Color; let title: String; let subtitle: String
     
     var body: some View {
         HStack(spacing: 12) {
-            // 图标底托
             ZStack {
-                Circle()
-                    .fill(iconColor.opacity(0.1))
-                    .frame(width: 40, height: 40)
-                
-                Image(systemName: icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(iconColor)
+                Circle().fill(iconColor.opacity(0.1)).frame(width: 40, height: 40)
+                Image(systemName: icon).font(.system(size: 18)).foregroundStyle(iconColor)
             }
-            
-            // 文字信息
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
-                
-                Text(subtitle)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
-            
             Spacer()
         }
-        .padding(12)
-        .background(Color.white)
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.03), radius: 6, x: 0, y: 3)
+        .padding(12).background(Color.white).cornerRadius(12).shadow(color: .black.opacity(0.03), radius: 6, x: 0, y: 3)
     }
 }
 
 // MARK: - 🧩 组件：列表行 (InvoiceRow)
 struct InvoiceRow: View {
-    let invoice: InvoiceItem
-    let validityDays: Int
-    
-    var iconName: String {
-        switch invoice.category {
-        case "餐饮": return "fork.knife"
-        case "交通": return "car.fill"
-        case "住宿": return "bed.double.fill"
-        default: return "doc.text"
-        }
-    }
-    
-    var isExpiring: Bool {
-        invoice.checkExpiry(validDays: validityDays)
-    }
+    let invoice: InvoiceItem; let validityDays: Int
+    var iconName: String { switch invoice.category { case "餐饮": return "fork.knife"; case "交通": return "car.fill"; case "住宿": return "bed.double.fill"; default: return "doc.text" } }
+    var isExpiring: Bool { invoice.checkExpiry(validDays: validityDays) }
     
     var body: some View {
         HStack(spacing: 16) {
-            // 图标
-            ZStack {
-                Color.gray.opacity(0.08)
-                Image(systemName: iconName)
-                    .foregroundStyle(.blue)
-            }
-            .frame(width: 44, height: 44)
-            .cornerRadius(10)
-            
-            // 信息
+            ZStack { Color.gray.opacity(0.08); Image(systemName: iconName).foregroundStyle(.blue) }.frame(width: 44, height: 44).cornerRadius(10)
             VStack(alignment: .leading, spacing: 4) {
-                Text(invoice.sellerName.isEmpty ? "未命名发票" : invoice.sellerName)
-                    .font(.subheadline).bold()
-                    .lineLimit(1)
-                
+                Text(invoice.sellerName.isEmpty ? "未命名发票" : invoice.sellerName).font(.subheadline).bold().lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(invoice.category)
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundStyle(.blue)
-                        .cornerRadius(4)
-                    
-                    Text(invoice.issueDate.formatted(date: .numeric, time: .omitted))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    
-                    if isExpiring {
-                        Text("即将过期")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.red)
-                    }
+                    Text(invoice.category).font(.system(size: 10, weight: .bold)).padding(.horizontal, 4).padding(.vertical, 2).background(Color.blue.opacity(0.1)).foregroundStyle(.blue).cornerRadius(4)
+                    Text(invoice.issueDate.formatted(date: .numeric, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                    if isExpiring { Text("即将过期").font(.system(size: 10, weight: .bold)).foregroundStyle(.red) }
                 }
             }
-            
             Spacer()
-            
-            // 金额
-            Text("¥\(String(format: "%.2f", invoice.amount))")
-                .font(.headline)
-                .monospaced()
-                .foregroundStyle(isExpiring ? .orange : .primary)
-        }
-        .padding(.vertical, 6)
+            Text("¥\(String(format: "%.2f", invoice.amount))").font(.headline).monospaced().foregroundStyle(isExpiring ? .orange : .primary)
+        }.padding(.vertical, 6)
     }
 }
 
 // MARK: - 设置页 (ValiditySettingSheet)
 struct ValiditySettingSheet: View {
-    @Binding var days: Int
-    @Environment(\.dismiss) var dismiss
-    let presets = [90, 180, 365]
-    
+    @Binding var days: Int; @Environment(\.dismiss) var dismiss; let presets = [90, 180, 365]
     var body: some View {
         NavigationStack {
             VStack(spacing: 24) {
@@ -354,48 +280,17 @@ struct ValiditySettingSheet: View {
                 HStack(spacing: 12) {
                     ForEach(presets, id: \.self) { preset in
                         Button { withAnimation { days = preset } } label: {
-                            VStack(spacing: 4) {
-                                Text("\(preset)天").font(.title3).bold()
-                                Text(desc(preset)).font(.caption)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(days == preset ? Color.blue : Color.gray.opacity(0.1))
-                            .foregroundStyle(days == preset ? .white : .primary)
-                            .cornerRadius(12)
+                            VStack(spacing: 4) { Text("\(preset)天").font(.title3).bold(); Text(desc(preset)).font(.caption) }
+                                .frame(maxWidth: .infinity).padding(.vertical, 16).background(days == preset ? Color.blue : Color.gray.opacity(0.1)).foregroundStyle(days == preset ? .white : .primary).cornerRadius(12)
                         }
                     }
-                }
-                .padding(.horizontal)
-                
-                HStack {
-                    Text("自定义天数")
-                    Spacer()
-                    TextField("天数", value: $days, format: .number)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .frame(width: 80, height: 36)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(8)
-                }
-                .padding(.horizontal, 24)
-                
-                Text("系统将根据此设置，自动标记即将过期的发票（提前30天预警），并在智能凑单时优先推荐。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 24)
-                
+                }.padding(.horizontal)
+                HStack { Text("自定义天数"); Spacer(); TextField("天数", value: $days, format: .number).keyboardType(.numberPad).multilineTextAlignment(.center).frame(width: 80, height: 36).background(Color.gray.opacity(0.1)).cornerRadius(8) }.padding(.horizontal, 24)
+                Text("系统将根据此设置，自动标记即将过期的发票（提前30天预警），并在智能凑单时优先推荐。").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24)
                 Spacer()
-                
-                Button("完成") { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.bottom)
-            }
-            .padding(.top, 30)
+                Button("完成") { dismiss() }.buttonStyle(.borderedProminent).padding(.bottom)
+            }.padding(.top, 30)
         }
     }
-    
-    func desc(_ d: Int) -> String {
-        switch d { case 90: return "约3个月"; case 180: return "约半年"; case 365: return "约一年"; default: return "" }
-    }
+    func desc(_ d: Int) -> String { switch d { case 90: return "约3个月"; case 180: return "约半年"; case 365: return "约一年"; default: return "" } }
 }
