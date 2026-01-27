@@ -50,20 +50,20 @@ struct AnalysisView: View {
                     }
                     .padding(.top)
                 }
+                // MARK: - 修改：隐藏标题
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        // MARK: - 按钮修改：直接复用 ReceiptView 中定义的 ToolButtonLabel
+                        // MARK: - 按钮修改：使用私有的 AnalysisToolButton 防止冲突
                         Button(action: shareAsImage) {
-                            ToolButtonLabel(icon: "arrow.down.circle", text: "保存")
+                            AnalysisToolButton(icon: "arrow.down.circle", text: "保存")
                         }
                         .foregroundStyle(carbonBlack)
-                        // 稍微向右微调，抵消系统默认边距，与下方内容对齐
                         .padding(.trailing, -4)
                     }
                 }
             }
-            .navigationTitle("执业概览")
-            .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $isSharing) {
                 if let image = exportedImage {
                     ShareSheet(items: [image])
@@ -348,6 +348,26 @@ struct AnalysisView: View {
 }
 
 // MARK: - 辅助子组件
+
+// ✅ 修复：重命名为私有组件 AnalysisToolButton，防止与 ReceiptView 等文件中的 ToolButtonLabel 冲突
+private struct AnalysisToolButton: View {
+    let icon: String
+    let text: String
+    
+    var body: some View {
+        VStack(spacing: 0) { // 间距设为 0，防止撑开
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold)) // 保持 14pt，清晰且不占地
+                .frame(height: 18)       // 限制图标区域高度
+            Text(text)
+                .font(.system(size: 9))  // 小字号提示
+                .padding(.top, 1)
+                .fixedSize()
+        }
+        .frame(width: 40, height: 32)    // 显式限制总高度为 32pt，完美适配导航栏
+        .contentShape(Rectangle())
+    }
+}
 
 struct TrendChartSection<Axis: AxisContent>: View {
     let title: String; let icon: String; let data: [AnalysisView.TimeSeriesPoint]; let keyPath: KeyPath<AnalysisView.TimeSeriesPoint, Double>; let color: Color; let intervals: (current: (start: Date, end: Date), previous: (start: Date, end: Date)); let smartXAxis: Axis

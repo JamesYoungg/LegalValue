@@ -8,7 +8,7 @@ struct ProfileView: View {
     @AppStorage("userMotto") private var userMotto = "受人之托，忠人之事"
     @AppStorage("isVIPUser") private var isVIPUser = false
     
-    // ⚠️ 已移除 commissionRate 相关存储，请在工作台页面重新定义
+    // ⚠️ 已移除 commissionRate 相关存储，已迁移到工作台
     
     @State private var showEditSheet = false
     // ⚠️ 已移除 showCommissionSheet 状态
@@ -75,7 +75,8 @@ struct ProfileView: View {
                     .padding(.bottom, 60)
                 }
             }
-            .navigationTitle("我")
+            // MARK: - 修改：隐藏标题
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // MARK: - 右侧：编辑按钮 (图标+文字)
@@ -95,7 +96,6 @@ struct ProfileView: View {
                 )
                 .presentationDetents([.medium])
             }
-            // ⚠️ 已移除 CommissionSettingSheet 弹窗
         }
     }
 }
