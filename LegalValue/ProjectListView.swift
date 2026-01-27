@@ -278,18 +278,27 @@ struct ProjectListView: View {
         return list.sorted { sortOption == .dateDesc ? $0.createDate > $1.createDate : $0.revenueCap > $1.revenueCap }
     }
     
-    // MARK: - 真实数据注入 (修复了 addHearing)
+    // MARK: - 真实数据注入 (修复了 Batch Delete)
     private func injectRealisticData() {
         print("⚡️ 开始重置数据...")
         do {
+            try? modelContext.delete(model: InvoiceItem.self)
+            
+            let allCases = try modelContext.fetch(FetchDescriptor<LegalCase>())
+            for c in allCases {
+                modelContext.delete(c)
+            }
+            
             try? modelContext.delete(model: FlowItem.self)
             try? modelContext.delete(model: Hearing.self)
-            try? modelContext.delete(model: InvoiceItem.self)
             try? modelContext.delete(model: CaseAttachment.self)
             try? modelContext.delete(model: AttachmentFolder.self)
-            try modelContext.delete(model: LegalCase.self)
+            
             try modelContext.save()
-        } catch { return }
+        } catch {
+            print("❌ 重置失败: \(error)")
+            return
+        }
 
         let calendar = Calendar.current; let now = Date()
         
@@ -298,11 +307,9 @@ struct ProjectListView: View {
             let item = FlowItem(date: d, name: name, type: type, value: value, note: note); item.legalCase = legalCase; modelContext.insert(item)
         }
         
-        // 🚨 修复点：添加了 name 参数，并自动生成
         func addHearing(to legalCase: LegalCase, offset: Int, hour: Int, loc: String, type: EventType, summary: String, result: HearingResult? = nil) {
             guard let dDay = calendar.date(byAdding: .day, value: offset, to: now), let dFinal = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }
             
-            // 自动生成日程名称
             let eventName = "\(legalCase.name) \(type.rawValue)"
             
             let h = Hearing(name: eventName, date: dFinal, location: loc, stage: .other, type: type, summary: summary, result: result, isPinned: offset > 0 && offset < 7)
@@ -329,19 +336,62 @@ struct ProjectListView: View {
     }
 }
 
-// MARK: - 基础组件
+// MARK: - 基础组件 (包含 ProjectCardView)
 struct ProjectCardView: View {
     let legalCase: LegalCase
     var isCard: Bool = true
     
     let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
+    
+    // ✅ 修改 1: 筛选逻辑变更
+    // - 不做条数限制 (No Limit)
+    // - 包含今天 (Include Today)
     var upcomingEvents: [Hearing] {
-        let now = Date(); let oneWeekLater = Calendar.current.date(byAdding: .day, value: 7, to: now)!
-        return legalCase.hearings.filter { $0.date >= now && $0.date <= oneWeekLater }.sorted { $0.date < $1.date }
+        let now = Date()
+        let calendar = Calendar.current
+        
+        // 筛选逻辑：日期晚于现在，或者就是今天（哪怕是今天早些时候）
+        return legalCase.hearings
+            .filter { $0.date >= now || calendar.isDateInToday($0.date) }
+            .sorted { $0.date < $1.date }
+    }
+    
+    // 辅助函数：根据案件类型获取图标名称
+    func getCaseTypeIcon(_ type: String) -> String {
+        if type.contains("民事") { return "person.2.fill" }
+        if type.contains("刑事") { return "hammer.fill" }
+        if type.contains("顾问") { return "building.columns.fill" }
+        if type.contains("仲裁") { return "checkmark.seal.fill" }
+        return "briefcase.fill"
+    }
+    
+    // 辅助函数：计算剩余时间
+    func getTimeRemaining(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let now = Date()
+        
+        if calendar.isDateInToday(date) {
+            let hours = calendar.dateComponents([.hour], from: now, to: date).hour ?? 0
+            if hours > 0 { return "剩 \(hours) 小时" }
+            return "即将/进行中"
+        } else {
+            // 计算自然天数差
+            let startOfNow = calendar.startOfDay(for: now)
+            let startOfDate = calendar.startOfDay(for: date)
+            let days = calendar.dateComponents([.day], from: startOfNow, to: startOfDate).day ?? 0
+            return "剩 \(days) 天"
+        }
+    }
+    
+    // 辅助函数：根据索引计算红色浓度 (时间越近越红)
+    func getOpacity(for index: Int) -> Double {
+        // 基础浓度 0.12，每往后一个日程减少 0.02，最低 0.04
+        return max(0.04, 0.12 - (Double(index) * 0.02))
     }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 1. 案件标题区
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(legalCase.name).font(.headline).fontWeight(.bold).lineLimit(1).foregroundStyle(.primary)
@@ -358,30 +408,53 @@ struct ProjectCardView: View {
                     Text(legalCase.totalIncome > 0 ? "已收¥\(Int(legalCase.totalIncome))" : "等待回款").font(.system(size: 9)).bold().foregroundStyle(legalCase.totalIncome > 0 ? .red : .gray)
                 }
             }
+            
+            // ✅ 修改 2: 简短日程信息样式调整
             if !upcomingEvents.isEmpty {
                 VStack(spacing: 6) {
-                    ForEach(upcomingEvents.prefix(2)) { event in
-                        HStack {
-                            Circle().fill(.red).frame(width: 4, height: 4)
-                            // 修复：显示 event.name
-                            Text(event.name.isEmpty ? event.type.rawValue : event.name).font(.system(size: 10, weight: .bold)).lineLimit(1)
+                    // 遍历所有日程 (无 prefix 限制)
+                    ForEach(Array(upcomingEvents.enumerated()), id: \.element.id) { index, event in
+                        HStack(spacing: 8) {
+                            // 案件类型图标
+                            Image(systemName: getCaseTypeIcon(legalCase.caseType))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.red)
+                                .opacity(0.8)
+                            
+                            // 日程名称
+                            Text(event.name.isEmpty ? event.type.rawValue : event.name)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                                .lineLimit(1)
+                            
                             Spacer()
-                            Text(event.date.formatted(.dateTime.month().day())).font(.system(size: 10, design: .monospaced))
+                            
+                            // 剩余时间
+                            Text(getTimeRemaining(event.date))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.red)
                         }
-                        .padding(8).background(Color.red.opacity(0.03)).cornerRadius(6)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.red.opacity(getOpacity(for: index))) // 渐变红色背景
+                        .cornerRadius(6)
                     }
-                }.padding(.vertical, 4)
+                }
+                .padding(.vertical, 4)
             }
+            
+            // ✅ 修改 3: 动态展示最近 3 项具体工作
             if !legalCase.items.isEmpty {
                 Divider().opacity(0.5)
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(legalCase.items.sorted { $0.date > $1.date }.prefix(2).enumerated()), id: \.element.id) { idx, item in
+                    // 修改 prefix(2) -> prefix(3)
+                    ForEach(Array(legalCase.items.sorted { $0.date > $1.date }.prefix(3).enumerated()), id: \.element.id) { idx, item in
                         HStack {
                             Image(systemName: item.type == .time ? "clock" : (item.type == .income ? "yensign.circle" : "creditcard")).font(.system(size: 9))
                             Text(item.name).font(.system(size: 10)).lineLimit(1)
                             Spacer()
                             Text(getValueStr(item)).font(.system(size: 10, design: .monospaced)).bold()
-                        }.foregroundStyle(.secondary).opacity(idx == 0 ? 1 : 0.5)
+                        }.foregroundStyle(.secondary).opacity(idx == 0 ? 1 : 0.6)
                     }
                 }
             }

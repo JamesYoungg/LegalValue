@@ -86,7 +86,7 @@ struct InvoiceManagerView: View {
                                 icon: "plus.circle.fill",
                                 iconColor: carbonBlack,
                                 title: "录入发票",
-                                subtitle: "拍照或扫码"
+                                subtitle: "上传发票图片或文件"
                             )
                         }
                     }
