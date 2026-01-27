@@ -327,7 +327,8 @@ struct UrgentListRow: View {
                         .lineLimit(1)
                 }
                 
-                Text(event.summary ?? "无详细描述")
+                // 修复：显示名称
+                Text(event.name.isEmpty ? (event.summary ?? "日程") : event.name)
                     .font(.subheadline).bold()
                     .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
                     .lineLimit(1)
@@ -379,7 +380,8 @@ struct TimelineRow: View {
                         if !isLast { Rectangle().fill(Color.gray.opacity(0.2)).frame(width: 1).frame(minHeight: 40) }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(event.summary ?? "").font(.subheadline).bold().foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                        // 修复：显示名称
+                        Text(event.name.isEmpty ? (event.summary ?? "") : event.name).font(.subheadline).bold().foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
                         HStack { Image(systemName: "mappin.and.ellipse"); Text(event.location) }.font(.caption).foregroundStyle(.secondary)
                         if let c = event.legalCase { Text(c.name).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2).background(Color.gray.opacity(0.1)).cornerRadius(4).foregroundStyle(.secondary) }
                     }.padding(.bottom, isLast ? 0 : 24)
@@ -401,7 +403,8 @@ struct AestheticScheduleRow: View {
             
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(event.summary ?? "无事项").font(.subheadline).bold().lineLimit(1).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                    // 修复：显示名称
+                    Text(event.name.isEmpty ? (event.summary ?? "无事项") : event.name).font(.subheadline).bold().lineLimit(1).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
                     Spacer()
                     Text(event.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                 }
@@ -416,11 +419,14 @@ struct AestheticScheduleRow: View {
     }
 }
 
-// MARK: - ➕ 新建日程弹窗
+// MARK: - ➕ 新建日程弹窗 (GlobalAddScheduleSheet) - 已修复
 struct GlobalAddScheduleSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let activeCases: [LegalCase]
+    
+    // 修复点：增加 title 状态
+    @State private var title = ""
     @State private var summary = ""; @State private var location = ""; @State private var date = Date()
     @State private var type: EventType = .other; @State private var selectedCase: LegalCase?
     @State private var isImportant = false; @State private var shouldSync = true
@@ -429,8 +435,13 @@ struct GlobalAddScheduleSheet: View {
         NavigationStack {
             Form {
                 Section("基本信息") {
-                    TextField("事项概要 (如: 第一次开庭)", text: $summary); TextField("地点 (如: 第五法庭)", text: $location)
-                    DatePicker("时间", selection: $date); Picker("类型", selection: $type) { ForEach(EventType.allCases, id: \.self) { t in Text(t.rawValue).tag(t) } }
+                    Picker("类型", selection: $type) { ForEach(EventType.allCases, id: \.self) { t in Text(t.rawValue).tag(t) } }
+                    // 新增：名称输入
+                    TextField("日程名称 (如: 张三案开庭)", text: $title)
+                    
+                    TextField("事项备注 (可选)", text: $summary)
+                    TextField("地点 (如: 第五法庭)", text: $location)
+                    DatePicker("时间", selection: $date)
                 }
                 Section("关联与同步") {
                     Picker("关联案件", selection: $selectedCase) { Text("不关联 (独立事务)").tag(nil as LegalCase?); ForEach(activeCases) { c in Text(c.name).tag(c as LegalCase?) } }
@@ -440,19 +451,35 @@ struct GlobalAddScheduleSheet: View {
             .navigationTitle("新建日程").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.disabled(summary.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.disabled(title.isEmpty && type == .other) }
+            }
+            .onChange(of: selectedCase) { _, newCase in
+                if let c = newCase, title.isEmpty {
+                    title = "\(c.name) \(type.rawValue)"
+                }
+            }
+            .onChange(of: type) { _, newType in
+                if let c = selectedCase, (title.isEmpty || title.contains(c.name)) {
+                    title = "\(c.name) \(newType.rawValue)"
+                }
             }
         }
     }
+    
     func save() {
-        let newEvent = Hearing(date: date, location: location, type: type, summary: summary, isPinned: isImportant)
+        // 确保 name 有值
+        let finalName = title.isEmpty ? type.rawValue : title
+        let cleanSum = summary.isEmpty ? nil : summary
+        
+        // 修复：init 包含 name
+        let newEvent = Hearing(name: finalName, date: date, location: location, type: type, summary: cleanSum, isPinned: isImportant)
         if let c = selectedCase { newEvent.legalCase = c }
         modelContext.insert(newEvent)
         Task {
             if shouldSync {
-                let prefix = type.rawValue; let suffix = selectedCase?.name ?? "独立事务"
-                let syncTitle = "【\(prefix)】\(summary) - \(suffix)"
-                let sysId = await CalendarManager.shared.syncEvent(title: syncTitle, startDate: date, location: location, notes: summary, savedEventId: nil)
+                let suffix = selectedCase?.name ?? "独立事务"
+                let syncTitle = "【\(finalName)】- \(suffix)"
+                let sysId = await CalendarManager.shared.syncEvent(title: syncTitle, startDate: date, location: location, notes: cleanSum, savedEventId: nil)
                 await MainActor.run { if let id = sysId { newEvent.systemEventId = id }; try? modelContext.save(); dismiss() }
             } else { await MainActor.run { try? modelContext.save(); dismiss() } }
         }
@@ -468,3 +495,5 @@ private struct ScheduleToolButton: View {
         }.frame(width: 36, height: 32).contentShape(Rectangle())
     }
 }
+
+

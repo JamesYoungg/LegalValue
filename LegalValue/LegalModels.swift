@@ -90,12 +90,24 @@ final class CaseAttachment {
 
 @Model
 final class Hearing {
-    var id: UUID = UUID(); var date: Date; var location: String; var stage: HearingStage
-    var type: EventType = EventType.hearing; var isPinned: Bool = false; var summary: String?; var result: HearingResult?
-    var legalCase: LegalCase?; var systemEventId: String?
+    var id: UUID = UUID()
+    var name: String // 新增：具体的日程标题
+    var date: Date
+    var location: String
+    var stage: HearingStage
+    var type: EventType = EventType.hearing
+    var isPinned: Bool = false
+    var summary: String?
+    var result: HearingResult?
+    var legalCase: LegalCase?
+    var systemEventId: String?
+    
     @Relationship(deleteRule: .nullify, inverse: \CaseAttachment.hearing) var attachment: CaseAttachment?
+    
     var isPast: Bool { date < Date() }
-    init(date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false, systemEventId: String? = nil) {
+    
+    init(name: String, date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false, systemEventId: String? = nil) {
+        self.name = name
         self.date = date; self.location = location; self.stage = stage; self.type = type; self.summary = summary; self.result = result; self.isPinned = isPinned; self.systemEventId = systemEventId
     }
 }
@@ -104,11 +116,17 @@ final class Hearing {
 final class LegalCase {
     var id: UUID = UUID(); var name: String; var createDate: Date; var caseType: String; var caseNote: String = ""; var isArchived: Bool = false
     var revenueCap: Double; var costLimit: Double
-    var caseNumber: String = ""; var courtDate: Date? = nil; var courtLocation: String = ""
+    var caseNumber: String = ""
+    
+    // ⚠️ 弃用字段：保留以防止迁移报错，但逻辑中不再使用
+    var courtDate: Date? = nil
+    var courtLocation: String = ""
+    
     @Relationship(deleteRule: .cascade, inverse: \FlowItem.legalCase) var items: [FlowItem] = []
     @Relationship(deleteRule: .cascade, inverse: \CaseAttachment.legalCase) var attachments: [CaseAttachment] = []
     @Relationship(deleteRule: .cascade, inverse: \Hearing.legalCase) var hearings: [Hearing] = []
     @Relationship(deleteRule: .cascade, inverse: \AttachmentFolder.legalCase) var rootFolders: [AttachmentFolder] = []
+    
     init(name: String, createDate: Date = Date(), caseType: String, caseNote: String = "", revenueCap: Double, costLimit: Double, isArchived: Bool = false) {
         self.name = name; self.createDate = createDate; self.caseType = caseType; self.caseNote = caseNote
         self.revenueCap = revenueCap; self.costLimit = costLimit; self.isArchived = isArchived
@@ -193,7 +211,7 @@ final class InvoiceItem {
         self.isPDF = isPDF
     }
     
-    // ✅ 新增：支持传入天数的过期检查
+    // 支持传入天数的过期检查
     func checkExpiry(validDays: Int) -> Bool {
         let deadline = Calendar.current.date(byAdding: .day, value: validDays, to: issueDate) ?? Date()
         let warningDate = Calendar.current.date(byAdding: .day, value: -30, to: deadline)! // 提前30天预警

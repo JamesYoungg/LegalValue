@@ -37,6 +37,7 @@ struct ScheduleListSection: View {
                     .font(.headline)
                 Spacer()
                 
+                // 传票识别入口
                 Menu {
                     Button { showPhotoPicker = true } label: { Label("拍照/相册识别", systemImage: "camera") }
                     Button { showFileImporter = true } label: { Label("上传 PDF 传票", systemImage: "doc.text") }
@@ -49,6 +50,7 @@ struct ScheduleListSection: View {
                     .background(Color.blue.opacity(0.1)).foregroundStyle(.blue).clipShape(Capsule())
                 }
                 
+                // 普通新增入口
                 Button {
                     parsedDataForSheet = nil; tempAttachment = nil
                     showAddSheet = true
@@ -137,7 +139,12 @@ struct ScheduleListSection: View {
                 let att = CaseAttachment(name: "传票_\(Date().formatted(date: .numeric, time: .omitted))", type: .summons, data: data, thumbnail: thumb)
                 await MainActor.run { tempAttachment = att }
                 let result = await SummonsParser.shared.parseImage(data: data)
-                await MainActor.run { isParsing = false; parsedDataForSheet = result; showAddSheet = true; selectedPhotoItem = nil }
+                await MainActor.run {
+                    isParsing = false
+                    parsedDataForSheet = result
+                    showAddSheet = true // 触发弹窗
+                    selectedPhotoItem = nil
+                }
             } else { await MainActor.run { isParsing = false } }
         }
     }
@@ -158,87 +165,73 @@ struct ScheduleListSection: View {
 // MARK: - 2. 日程卡片组件
 struct ScheduleCard: View {
     let event: Hearing
-    var grayIntensity: Double {
-        let diff = abs(event.date.timeIntervalSinceNow)
-        let day: Double = 86400
-        if diff < day { return 0.22 }
-        if diff < day * 3 { return 0.15 }
-        return 0.08
-    }
     
+    // 计算紧急程度颜色
     var urgencyColor: Color {
+        if event.isPast { return .gray }
         let diff = event.date.timeIntervalSinceNow
-        if diff < 86400 && diff > 0 { return .red }
-        if diff < 86400 * 3 && diff > 0 { return .orange }
-        return .blue.opacity(0.4)
+        if diff < 86400 * 2 { return .red } // 2天内
+        if diff < 86400 * 7 { return .orange } // 7天内
+        return .blue
     }
     
     var body: some View {
         HStack(spacing: 0) {
             // 左侧色条
-            Rectangle().fill(urgencyColor).frame(width: 6)
+            Rectangle().fill(urgencyColor).frame(width: 5)
             
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                // 第一行：类型标签 + 时间
                 HStack {
-                    HStack(spacing: 6) {
-                        Image(systemName: event.type.icon)
-                        Text(event.type.rawValue)
-                    }
-                    .font(.system(size: 14, weight: .black))
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.white).cornerRadius(6)
+                    // 类型 Badge
+                    Text(event.type.rawValue)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(urgencyColor.opacity(0.8)).cornerRadius(4)
                     
                     Spacer()
                     
-                    if !event.isPast {
-                        let diff = event.date.timeIntervalSinceNow
-                        if diff < 86400 && diff > 0 {
-                            Text("即将开始").font(.system(size: 12, weight: .heavy))
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Color.red).foregroundStyle(.white).cornerRadius(6)
-                        } else if event.isPinned {
-                            Image(systemName: "pin.fill").font(.system(size: 14)).foregroundStyle(.red).rotationEffect(.degrees(45))
-                        }
-                    }
+                    // 时间显示 (日期 + 时间)
+                    Text(event.date.formatted(.dateTime.month().day().hour().minute()))
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(urgencyColor)
                 }
                 
-                // 巨幕日期字体
-                Text(event.date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day().hour().minute()))
-                    .font(.system(size: 18, weight: .heavy, design: .monospaced))
+                // 第二行：标题名称 (核心重点)
+                Text(event.name.isEmpty ? event.type.rawValue : event.name)
+                    .font(.system(size: 17, weight: .bold)) // 加大字号
+                    .lineLimit(2) // 支持换行
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 8) {
+                Divider()
+                
+                // 第三行：地点 + 结果
+                HStack(spacing: 12) {
+                    HStack(spacing: 4) {
                         Image(systemName: "mappin.and.ellipse")
-                        Text(event.location.isEmpty ? "未定地点" : event.location).font(.system(size: 14, weight: .medium))
+                        Text(event.location.isEmpty ? "未定地点" : event.location)
                     }
-                    if let sum = event.summary, !sum.isEmpty {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "doc.text.fill")
-                            Text(sum).font(.system(size: 14)).lineLimit(2)
-                        }
-                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    
+                    Spacer()
+                    
+                    // 仅当有结果时才显示
                     if let res = event.result {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.seal.fill")
-                            Text(res.rawValue).bold()
-                        }.font(.system(size: 14)).foregroundStyle(safeColor(name: res.colorName))
+                        Text(res.rawValue)
+                            .font(.caption).bold()
+                            .foregroundStyle(safeColor(name: res.colorName))
                     }
                 }
-                .foregroundStyle(.secondary)
             }
-            .padding(18)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(
-            LinearGradient(
-                colors: [Color.gray.opacity(grayIntensity + 0.05), Color.gray.opacity(grayIntensity)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.gray.opacity(0.1), lineWidth: 1))
+        .background(Color.white)
+        .cornerRadius(12)
+        // 阴影与边框优化
+        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
     }
 }
 
@@ -257,18 +250,19 @@ struct ScheduleDetailView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     
-                    // 1. 头部信息
+                    // 1. 头部信息：标题与类型
                     VStack(spacing: 16) {
                         Image(systemName: hearing.type.icon)
-                            .font(.system(size: 60))
+                            .font(.system(size: 50))
                             .foregroundStyle(Color.blue)
                             .padding()
                             .background(Color.blue.opacity(0.1))
                             .clipShape(Circle())
                         
                         VStack(spacing: 8) {
-                            Text(hearing.type == .hearing ? hearing.stage.rawValue : hearing.type.rawValue)
+                            Text(hearing.name.isEmpty ? hearing.type.rawValue : hearing.name)
                                 .font(.title2).bold()
+                                .multilineTextAlignment(.center)
                             
                             Text(hearing.date.formatted(date: .complete, time: .shortened))
                                 .font(.headline)
@@ -276,6 +270,7 @@ struct ScheduleDetailView: View {
                         }
                     }
                     .padding(.top, 20)
+                    .frame(maxWidth: .infinity)
                     
                     // 2. 通用关联附件卡片
                     if let attachment = hearing.attachment {
@@ -368,7 +363,7 @@ struct ScheduleDetailView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            // ✅ 使用 SharedComponents 里的 FileManageSheet
+            // 使用 SharedComponents 里的 FileManageSheet
             .sheet(isPresented: $showFilePreview) {
                 if let att = hearing.attachment {
                     FileManageSheet(attachment: att) {
@@ -400,7 +395,9 @@ struct ScheduleInputSheet: View {
     var tempAttachment: CaseAttachment?
     var onSave: (() -> Void)?
     
+    // 表单状态
     @State private var type: EventType = .hearing
+    @State private var title: String = "" // 日程标题
     @State private var date: Date = Date()
     @State private var location: String = ""
     @State private var summary: String = ""
@@ -408,37 +405,52 @@ struct ScheduleInputSheet: View {
     @State private var isPinned: Bool = true
     @State private var shouldSync: Bool = true
     
-    @State private var customTypeTitle: String = ""
-    
     var body: some View {
         NavigationStack {
             Form {
-                if parsedData != nil { Section { Label("已自动填充传票关键信息", systemImage: "wand.and.stars").foregroundStyle(.purple) } }
+                if parsedData != nil {
+                    Section {
+                        Label("已自动填充传票关键信息", systemImage: "wand.and.stars")
+                            .foregroundStyle(.purple)
+                    }
+                }
                 
-                Section("事项基本详情") {
-                    Picker("事项类型", selection: $type) {
-                        ForEach(EventType.allCases, id: \.self) { t in Label(t.rawValue, systemImage: t.icon).tag(t) }
+                // 1. 类型选择与标题 (置顶)
+                Section("事项类型与名称") {
+                    Picker("类型", selection: $type) {
+                        ForEach(EventType.allCases, id: \.self) { t in
+                            Label(t.rawValue, systemImage: t.icon).tag(t)
+                        }
                     }
+                    .pickerStyle(.menu)
                     
-                    if type == .other {
-                        TextField("具体事项名称 (如：谈话、取证、截止日期)", text: $customTypeTitle)
-                    }
-                    
+                    TextField("日程名称 (如：一审开庭)", text: $title)
+                        .font(.headline)
+                }
+                
+                // 2. 核心信息
+                Section("时间与地点") {
                     DatePicker("发生时间", selection: $date)
                     TextField("具体地点/线上链接", text: $location)
                 }
                 
-                Section("管理与结果") {
+                // 3. 动态内容 (仅开庭显示结果，其他显示备注)
+                Section("详细记录") {
                     if type == .hearing {
-                        Picker("处理结果", selection: $result) {
+                        Picker("开庭结果 (可选)", selection: $result) {
                             Text("进行中/待定").tag(nil as HearingResult?)
-                            ForEach(HearingResult.allCases, id: \.self) { r in Text(r.rawValue).tag(r as HearingResult?) }
+                            ForEach(HearingResult.allCases, id: \.self) { r in
+                                Text(r.rawValue).tag(r as HearingResult?)
+                            }
                         }
                     }
-                    TextField("详细记录处理过程或自定义结果...", text: $summary, axis: .vertical).lineLimit(3...8)
+                    
+                    TextField("备注信息...", text: $summary, axis: .vertical)
+                        .lineLimit(3...8)
                 }
                 
-                Section("提醒配置") {
+                // 4. 配置
+                Section("提醒与配置") {
                     Toggle("同步至 iPhone 系统日历", isOn: $shouldSync)
                     Toggle("在首页及详情页置顶", isOn: $isPinned)
                 }
@@ -449,30 +461,57 @@ struct ScheduleInputSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("保存") { save() } }
             }
             .onAppear { loadData() }
+            .onChange(of: type) { _, newType in
+                // 切换类型时：
+                // 1. 清理开庭结果
+                if newType != .hearing { result = nil }
+                // 2. 如果标题是空的，或者标题是上一个类型的默认标题，则尝试智能填充
+                if title.isEmpty || (EventType.allCases.map { "\(legalCase.name)\($0.rawValue)" }.contains(title)) {
+                    title = "\(legalCase.name)\(newType.rawValue)"
+                }
+            }
         }
     }
     
     func loadData() {
         if let e = event {
-            type = e.type; date = e.date; location = e.location; summary = e.summary ?? ""; result = e.result; isPinned = e.isPinned; shouldSync = (e.systemEventId != nil)
-            if e.type == .other { customTypeTitle = e.summary?.components(separatedBy: "\n").first ?? "" }
+            // 编辑模式
+            type = e.type
+            title = e.name // 加载标题
+            date = e.date
+            location = e.location
+            summary = e.summary ?? ""
+            result = e.result
+            isPinned = e.isPinned
+            shouldSync = (e.systemEventId != nil)
         } else if let p = parsedData {
-            type = .hearing; if let d = p.courtTime { date = d }; if let l = p.location { location = l }; shouldSync = true
+            // 传票识别模式：强制设为开庭
+            type = .hearing
+            title = "\(legalCase.name)开庭" // 传票默认标题
+            if let d = p.courtTime { date = d }
+            if let l = p.location { location = l }
+            shouldSync = true
+        } else {
+            // 普通新增模式：自动填入默认标题
+            title = "\(legalCase.name)开庭" // 默认是开庭
         }
     }
     
     func save() {
+        // 如果标题还是空，强制用类型填充
+        let finalTitle = title.isEmpty ? type.rawValue : title
+        let cleanSum = summary.isEmpty ? nil : summary
+        
         let hearing: Hearing
-        let finalSummary = (type == .other && !customTypeTitle.isEmpty) ? customTypeTitle + "\n" + summary : summary
-        let cleanSum = finalSummary.isEmpty ? nil : finalSummary
         
         if let e = event {
-            e.type = type; e.date = date; e.location = location; e.summary = cleanSum; e.result = result; e.isPinned = isPinned; hearing = e
+            e.type = type; e.name = finalTitle; e.date = date; e.location = location; e.summary = cleanSum; e.result = result; e.isPinned = isPinned; hearing = e
         } else {
-            let new = Hearing(date: date, location: location, type: type, summary: cleanSum, result: result, isPinned: isPinned)
+            let new = Hearing(name: finalTitle, date: date, location: location, type: type, summary: cleanSum, result: result, isPinned: isPinned)
             legalCase.hearings.append(new); hearing = new
         }
         
+        // 如果有附件关联
         if let att = tempAttachment {
             hearing.attachment = att
             let targetFolder = legalCase.rootFolders.first(where: { $0.name == "传票资料" }) ?? AttachmentFolder(name: "传票资料", legalCase: legalCase)
@@ -481,14 +520,27 @@ struct ScheduleInputSheet: View {
             if !legalCase.attachments.contains(att) { legalCase.attachments.append(att) }
         }
         
+        // 处理日历同步
         Task {
             if shouldSync {
-                let displayTitle = (type == .other && !customTypeTitle.isEmpty) ? customTypeTitle : type.rawValue
-                let sysId = await CalendarManager.shared.syncEvent(title: "【\(displayTitle)】\(legalCase.name)", startDate: date, location: location, notes: cleanSum ?? "无", savedEventId: hearing.systemEventId)
-                await MainActor.run { if let id = sysId { hearing.systemEventId = id }; try? modelContext.save(); onSave?(); dismiss() }
+                // 系统日历也使用具体的 Title
+                let sysId = await CalendarManager.shared.syncEvent(title: finalTitle, startDate: date, location: location, notes: cleanSum ?? "无", savedEventId: hearing.systemEventId)
+                await MainActor.run {
+                    if let id = sysId { hearing.systemEventId = id }
+                    try? modelContext.save()
+                    onSave?()
+                    dismiss()
+                }
             } else {
-                if let oldId = hearing.systemEventId { CalendarManager.shared.removeEvent(identifier: oldId); hearing.systemEventId = nil }
-                await MainActor.run { try? modelContext.save(); onSave?(); dismiss() }
+                if let oldId = hearing.systemEventId {
+                    CalendarManager.shared.removeEvent(identifier: oldId)
+                    hearing.systemEventId = nil
+                }
+                await MainActor.run {
+                    try? modelContext.save()
+                    onSave?()
+                    dismiss()
+                }
             }
         }
     }

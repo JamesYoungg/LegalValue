@@ -18,7 +18,6 @@
 		1A411CC52F20AF5B00845878 /* EditItemSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC42F20AF5B00845878 /* EditItemSheet.swift */; };
 		1A411CC92F20C21B00845878 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CC82F20C21B00845878 /* MainTabView.swift */; };
 		1A411CCB2F20C24300845878 /* ProjectListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCA2F20C24300845878 /* ProjectListView.swift */; };
-		1A411CCD2F20C25C00845878 /* DashboardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCC2F20C25C00845878 /* DashboardComponents.swift */; };
 		1A411CCF2F20C27C00845878 /* AddWorkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */; };
 		1A411CD12F20C2D200845878 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CD02F20C2D200845878 /* ProfileView.swift */; };
 		1A411CD32F20C2E500845878 /* ArchivedListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A411CD22F20C2E500845878 /* ArchivedListView.swift */; };
@@ -74,7 +73,6 @@
 		1A411CC42F20AF5B00845878 /* EditItemSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditItemSheet.swift; sourceTree = "<group>"; };
 		1A411CC82F20C21B00845878 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		1A411CCA2F20C24300845878 /* ProjectListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectListView.swift; sourceTree = "<group>"; };
-		1A411CCC2F20C25C00845878 /* DashboardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardComponents.swift; sourceTree = "<group>"; };
 		1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddWorkSheet.swift; sourceTree = "<group>"; };
 		1A411CD02F20C2D200845878 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		1A411CD22F20C2E500845878 /* ArchivedListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedListView.swift; sourceTree = "<group>"; };
@@ -155,7 +153,6 @@
 				1A411CD62F213A2100845878 /* AuthenticationView.swift */,
 				1AD49E212F2238D80054696B /* CalendarManager.swift */,
 				1AD49E252F2398020054696B /* DailyWisdomView.swift */,
-				1A411CCC2F20C25C00845878 /* DashboardComponents.swift */,
 				1A411CC42F20AF5B00845878 /* EditItemSheet.swift */,
 				1A6755882F255B43004B2BBD /* FileDispatchSheet.swift */,
 				1AD49E202F2237F30054696B /* Info.plist */,
@@ -339,7 +336,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1A411CCD2F20C25C00845878 /* DashboardComponents.swift in Sources */,
 				1A6755852F254ED1004B2BBD /* InvoiceDetailView.swift in Sources */,
 				1A6755872F255681004B2BBD /* SharedComponents.swift in Sources */,
 				1A6755892F255B4F004B2BBD /* FileDispatchSheet.swift in Sources */,

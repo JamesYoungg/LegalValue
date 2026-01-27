@@ -1,7 +1,5 @@
 import SwiftUI
 import SwiftData
-import PDFKit
-import PhotosUI
 
 struct AddWorkSheet: View {
     @Environment(\.modelContext) private var modelContext
@@ -12,7 +10,7 @@ struct AddWorkSheet: View {
     @AppStorage("isVIPUser") private var isVIPUser = false
     @State private var showLimitAlert = false
     
-    // ✨ [新增] 读取配置的比例
+    // 读取配置的比例
     @AppStorage("commissionRate") private var commissionRate: Double = 0.0
     
     var caseToEdit: LegalCase?
@@ -27,35 +25,15 @@ struct AddWorkSheet: View {
     
     @State private var note: String = ""
     @State private var caseNumber: String = ""
-    @State private var courtDate: Date = Date()
-    @State private var hasCourtDate: Bool = false
-    @State private var courtLocation: String = ""
     
-    // OCR 状态
-    @State private var showFileImporter = false
-    @State private var showPhotoPicker = false
-    @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var isParsing = false
-    @State private var parseMessage: String? = nil
+    // 移除旧的 OCR 状态变量 (showFileImporter, showPhotoPicker 等)
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("智能填表 (PDF 或 传票照片)") {
-                    HStack(spacing: 12) {
-                        Button { showFileImporter = true } label: {
-                            Label("PDF 传票", systemImage: "doc.plaintext").frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered)
-                        Button { showPhotoPicker = true } label: {
-                            Label("照片传票", systemImage: "photo").frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered)
-                    }
-                    if isParsing { ProgressView("AI 解析中...") }
-                    if let msg = parseMessage { Text(msg).font(.caption).foregroundStyle(.blue).bold() }
-                }
-                
+                // MARK: - 核心信息区
                 Section("基本信息") {
-                    TextField("案件名称", text: $name)
+                    TextField("案件名称 (必填)", text: $name)
                     TextField("案号 (可选)", text: $caseNumber)
                     
                     Picker("案件类型", selection: $selectedType) {
@@ -71,20 +49,26 @@ struct AddWorkSheet: View {
                     }
                 }
                 
-                Section("开庭节点") {
-                    Toggle("已定开庭时间", isOn: $hasCourtDate.animation())
-                    if hasCourtDate {
-                        DatePicker("开庭时间", selection: $courtDate).environment(\.locale, Locale(identifier: "zh_CN"))
-                        TextField("开庭地点", text: $courtLocation)
-                    }
-                }
-                
+                // MARK: - 财务配置
                 Section("财务预算") {
                     TextField("合同总额", text: $revenueCap).keyboardType(.decimalPad)
                     TextField("支出上限", text: $costLimit).keyboardType(.decimalPad)
                 }
                 
-                Section("备注") { TextEditor(text: $note).frame(height: 80) }
+                // MARK: - 备注
+                Section("备注") {
+                    TextEditor(text: $note)
+                        .frame(height: 80)
+                        .overlay(
+                            Text("可记录委托人联系方式或其他备忘...")
+                                .foregroundStyle(.gray.opacity(0.5))
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .opacity(note.isEmpty ? 1 : 0)
+                                .allowsHitTesting(false),
+                            alignment: .topLeading
+                        )
+                }
             }
             .navigationTitle(caseToEdit == nil ? "新建工作" : "编辑工作")
             .toolbar {
@@ -97,44 +81,9 @@ struct AddWorkSheet: View {
                 Text("免费版仅支持录入 5 个案件。升级至 Pro 专业版解锁无限录入权限。")
             }
             .onAppear { loadData() }
-            .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
-            .onChange(of: selectedPhotoItem) { _, it in if let it = it { handlePhoto(it) } }
-            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { res in
-                if case .success(let urls) = res, let url = urls.first { handlePDF(url) }
-            }
         }
     }
 
-    // OCR 逻辑
-    private func handlePhoto(_ item: PhotosPickerItem) {
-        isParsing = true
-        Task {
-            if let data = try? await item.loadTransferable(type: Data.self) {
-                let res = await SummonsParser.shared.parseImage(data: data)
-                await MainActor.run { applyResult(res) }
-            }
-        }
-    }
-
-    private func handlePDF(_ url: URL) {
-        isParsing = true
-        guard url.startAccessingSecurityScopedResource() else { return }
-        let data = (try? Data(contentsOf: url)) ?? Data()
-        url.stopAccessingSecurityScopedResource()
-        let res = SummonsParser.shared.parsePDF(data: data)
-        applyResult(res)
-    }
-
-    private func applyResult(_ res: ParsedSummonsData) {
-        withAnimation {
-            if let cn = res.caseNumber { self.caseNumber = cn }
-            if let cd = res.courtTime { self.hasCourtDate = true; self.courtDate = cd }
-            if let loc = res.location { self.courtLocation = loc }
-            parseMessage = "识别完成，请核对信息"
-            isParsing = false; selectedPhotoItem = nil
-        }
-    }
-    
     private func save() {
         // [拦截检查：新建案件且超过5个]
         if caseToEdit == nil && !isVIPUser && allCases.count >= 5 {
@@ -155,15 +104,16 @@ struct AddWorkSheet: View {
         if let c = caseToEdit {
             c.name = name; c.caseType = finalType; c.revenueCap = rev; c.costLimit = lim
             c.caseNote = note; c.caseNumber = caseNumber
-            c.courtDate = hasCourtDate ? courtDate : nil; c.courtLocation = courtLocation
+            // 编辑模式下不再处理 courtDate/courtLocation，交由日程模块统一管理
         } else {
             // MARK: - 新建逻辑
             let n = LegalCase(name: name, caseType: finalType, revenueCap: rev, costLimit: lim)
-            n.caseNumber = caseNumber; n.courtDate = hasCourtDate ? courtDate : nil
-            n.courtLocation = courtLocation; n.caseNote = note
+            n.caseNumber = caseNumber; n.caseNote = note
+            // 新逻辑下，新建案件时不直接设置 courtDate，所有时间节点统一走 Hearing
+            
             modelContext.insert(n)
             
-            // ✨ [核心功能] 自动预提律所抽成
+            // 自动预提律所抽成
             if commissionRate > 0 && rev > 0 {
                 let deduction = rev * commissionRate
                 let ratePercent = Int(commissionRate * 100)
@@ -179,7 +129,6 @@ struct AddWorkSheet: View {
                 // 建立关联
                 costItem.legalCase = n
                 modelContext.insert(costItem)
-                // 确保 SwiftData 关联正确
                 n.items.append(costItem)
             }
         }
@@ -189,12 +138,11 @@ struct AddWorkSheet: View {
     private func loadData() {
         guard let c = caseToEdit else { return }
         name = c.name
-        revenueCap = String(Int(c.revenueCap))
-        costLimit = String(Int(c.costLimit))
+        revenueCap = c.revenueCap > 0 ? String(Int(c.revenueCap)) : ""
+        costLimit = c.costLimit > 0 ? String(Int(c.costLimit)) : ""
         note = c.caseNote
         caseNumber = c.caseNumber
-        courtLocation = c.courtLocation
-        if let d = c.courtDate { hasCourtDate = true; courtDate = d }
+        
         if standardTypes.contains(c.caseType) {
             selectedType = c.caseType
         } else {

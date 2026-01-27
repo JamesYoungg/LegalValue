@@ -278,7 +278,7 @@ struct ProjectListView: View {
         return list.sorted { sortOption == .dateDesc ? $0.createDate > $1.createDate : $0.revenueCap > $1.revenueCap }
     }
     
-    // MARK: - 真实数据注入
+    // MARK: - 真实数据注入 (修复了 addHearing)
     private func injectRealisticData() {
         print("⚡️ 开始重置数据...")
         do {
@@ -292,13 +292,22 @@ struct ProjectListView: View {
         } catch { return }
 
         let calendar = Calendar.current; let now = Date()
+        
         func addFlow(to legalCase: LegalCase, offset: Int, name: String, type: ItemType, value: Double, note: String = "") {
             guard let d = calendar.date(byAdding: .day, value: offset, to: now) else { return }
             let item = FlowItem(date: d, name: name, type: type, value: value, note: note); item.legalCase = legalCase; modelContext.insert(item)
         }
+        
+        // 🚨 修复点：添加了 name 参数，并自动生成
         func addHearing(to legalCase: LegalCase, offset: Int, hour: Int, loc: String, type: EventType, summary: String, result: HearingResult? = nil) {
             guard let dDay = calendar.date(byAdding: .day, value: offset, to: now), let dFinal = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }
-            let h = Hearing(date: dFinal, location: loc, type: type, summary: summary, result: result, isPinned: offset > 0 && offset < 7); h.legalCase = legalCase; modelContext.insert(h)
+            
+            // 自动生成日程名称
+            let eventName = "\(legalCase.name) \(type.rawValue)"
+            
+            let h = Hearing(name: eventName, date: dFinal, location: loc, stage: .other, type: type, summary: summary, result: result, isPinned: offset > 0 && offset < 7)
+            h.legalCase = legalCase
+            modelContext.insert(h)
         }
 
         let case1 = LegalCase(name: "张某诉某科技公司违法辞退仲裁", createDate: calendar.date(byAdding: .month, value: -2, to: now)!, caseType: "仲裁", revenueCap: 8000, costLimit: 1000); case1.caseNumber = "宁建劳人仲案(2026) 102号"; modelContext.insert(case1)
@@ -354,10 +363,10 @@ struct ProjectCardView: View {
                     ForEach(upcomingEvents.prefix(2)) { event in
                         HStack {
                             Circle().fill(.red).frame(width: 4, height: 4)
-                            Text(event.date.formatted(.dateTime.month().day().hour().minute())).font(.system(size: 10, weight: .bold, design: .monospaced))
-                            Text(event.location).font(.system(size: 10)).lineLimit(1)
+                            // 修复：显示 event.name
+                            Text(event.name.isEmpty ? event.type.rawValue : event.name).font(.system(size: 10, weight: .bold)).lineLimit(1)
                             Spacer()
-                            Text("开庭").font(.system(size: 9, weight: .black)).padding(.horizontal, 4).background(.red.opacity(0.1)).foregroundStyle(.red).cornerRadius(2)
+                            Text(event.date.formatted(.dateTime.month().day())).font(.system(size: 10, design: .monospaced))
                         }
                         .padding(8).background(Color.red.opacity(0.03)).cornerRadius(6)
                     }
@@ -451,7 +460,7 @@ private struct ProjectOverviewCard: View {
                         title: "待收尾款",
                         value: "¥\(Int(totalPending).formatted())",
                         icon: "clock.arrow.circlepath",
-                        color: Color(red: 0.1, green: 0.3, blue: 0.2), // 深绿
+                        color: Color(hex: "1B4D3E"), // 深绿
                         isFullWidth: false
                     )
                 }

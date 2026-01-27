@@ -234,16 +234,20 @@ struct SummonsConfirmSheet: View {
     func saveSummons() {
         guard let data = try? Data(contentsOf: fileURL) else { return }
         
+        // 1. 保存附件
         let attachment = CaseAttachment(name: "传票-" + fileURL.lastPathComponent, type: .summons, data: data)
         attachment.legalCase = legalCase
         modelContext.insert(attachment)
         
+        // 2. 创建日程：默认为开庭，无结果
         let hearing = Hearing(
+            name: "\(legalCase.name)开庭", // 自动生成名称
             date: hearingDate,
             location: location.isEmpty ? "法院（未识别）" : location,
             stage: .firstInstance,
             type: .hearing,
-            summary: "收到传票：\(fileURL.lastPathComponent)"
+            summary: "收到传票：\(fileURL.lastPathComponent)",
+            result: nil
         )
         hearing.legalCase = legalCase
         hearing.attachment = attachment
