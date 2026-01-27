@@ -21,6 +21,9 @@ struct InvoiceManagerView: View {
     @State private var showImportSheet = false
     @State private var showSmartPickSheet = false
     
+    // ✅ 新增：用于记录当前正在编辑的发票
+    @State private var editingInvoice: InvoiceItem?
+    
     // 统计
     var totalUnusedAmount: Double { unusedInvoices.reduce(0) { $0 + $1.amount } }
     var expiringCount: Int { unusedInvoices.filter { $0.checkExpiry(validDays: validityDays) }.count }
@@ -49,6 +52,15 @@ struct InvoiceManagerView: View {
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) { deleteInvoice(invoice) } label: { Label("删除", systemImage: "trash") }
+                                    
+                                    // ✅ 新增：编辑按钮
+                                    Button {
+                                        editingInvoice = invoice
+                                    } label: {
+                                        Label("编辑", systemImage: "pencil")
+                                    }
+                                    .tint(.orange)
+                                    
                                     Button { toggleStatus(invoice) } label: { Label("标记已用", systemImage: "checkmark.circle") }.tint(.green)
                                 }
                             }
@@ -58,16 +70,21 @@ struct InvoiceManagerView: View {
                                 NavigationLink(destination: InvoiceDetailView(invoice: invoice)) {
                                     InvoiceRow(invoice: invoice, validityDays: validityDays).opacity(0.6)
                                 }
-                                // ✅ 核心修复：确保这里加上了 swipeActions
                                 .swipeActions(edge: .trailing) {
-                                    // 1. 删除按钮 (红色)
                                     Button(role: .destructive) {
                                         deleteInvoice(invoice)
                                     } label: {
                                         Label("删除", systemImage: "trash")
                                     }
                                     
-                                    // 2. 撤回按钮 (橙色)
+                                    // ✅ 新增：编辑按钮
+                                    Button {
+                                        editingInvoice = invoice
+                                    } label: {
+                                        Label("编辑", systemImage: "pencil")
+                                    }
+                                    .tint(.blue)
+                                    
                                     Button {
                                         toggleStatus(invoice)
                                     } label: {
@@ -96,6 +113,10 @@ struct InvoiceManagerView: View {
             .sheet(isPresented: $showSettingsSheet) {
                 ValiditySettingSheet(days: $validityDays)
                     .presentationDetents([.height(350)])
+            }
+            // ✅ 新增：弹出编辑页面的 sheet
+            .sheet(item: $editingInvoice) { invoice in
+                InvoiceEditSheet(invoice: invoice)
             }
         }
     }

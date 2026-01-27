@@ -5,6 +5,9 @@ struct InvoiceDetailView: View {
     let invoice: InvoiceItem
     @State private var isFullScreen = false
     
+    // ✅ 新增：控制编辑弹窗的显示状态
+    @State private var showEditSheet = false
+    
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
@@ -12,7 +15,7 @@ struct InvoiceDetailView: View {
                 if let data = invoice.imageData {
                     Group {
                         if invoice.isPDF {
-                            // ✅ 使用 SharedComponents 里的
+                            // 使用 SharedComponents 里的 PDFKit 预览
                             PDFKitRepresentedView(data: data)
                                 .frame(height: 300)
                         } else if let img = UIImage(data: data) {
@@ -60,8 +63,20 @@ struct InvoiceDetailView: View {
         }
         .navigationTitle("发票详情")
         .background(Color(uiColor: .systemGroupedBackground))
+        // ✅ 新增：顶部导航栏编辑按钮
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("编辑") {
+                    showEditSheet = true
+                }
+            }
+        }
         .fullScreenCover(isPresented: $isFullScreen) {
             FullScreenImageView(data: invoice.imageData, isPDF: invoice.isPDF)
+        }
+        // ✅ 新增：编辑页弹窗
+        .sheet(isPresented: $showEditSheet) {
+            InvoiceEditSheet(invoice: invoice)
         }
     }
 }
@@ -77,10 +92,8 @@ struct FullScreenImageView: View {
             
             if let d = data {
                 if isPDF {
-                    // ✅ 使用 SharedComponents 里的
                     PDFKitRepresentedView(data: d)
                 } else if let img = UIImage(data: d) {
-                    // ✅ 使用 SharedComponents 里的
                     ZoomableScrollView {
                         Image(uiImage: img)
                             .resizable()
@@ -116,4 +129,3 @@ struct DetailRow: View {
         .padding()
     }
 }
-// ⚠️ 注意：这里底部不再有 PDFKitRepresentedView 和 ZoomableScrollView 的定义了！
