@@ -21,13 +21,8 @@ struct AuthenticationView: View {
     
     var body: some View {
         if session.isLoggedIn {
-            if session.userRole == nil {
-                RoleSelectionView { role in
-                    session.userRole = role
-                }
-            } else {
-                MainTabView()
-            }
+            // MARK: - 修改：直接进入主界面，不再判断 Role 是否为空来显示选择页
+            MainTabView()
         } else {
             ZStack {
                 // 背景色保持品牌深色
@@ -114,12 +109,15 @@ struct AuthenticationView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             withAnimation(.spring()) {
                 isLoggingIn = false
+                // MARK: - 修改：登录成功同时自动赋予默认身份，跳过选择
+                session.userRole = .independent
                 session.isLoggedIn = true
             }
         }
     }
 }
 
+// 身份选择页面（暂时保留结构体，但不再被调用）
 struct RoleSelectionView: View {
     var onSelect: (UserSession.UserRole) -> Void
     var body: some View {
