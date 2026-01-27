@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 // MARK: - 顶级枚举
+
 enum CaseRating: String, Codable {
     case excellent = "S", good = "A", normal = "B", bad = "C"
 }
@@ -25,6 +26,8 @@ enum AttachmentType: String, Codable, CaseIterable {
 
 enum ItemType: String, Codable, CaseIterable { case time, cost, income }
 
+// MARK: - 日程相关枚举
+// 保留此枚举用于系统逻辑判断（如OCR识别后的归类），展示层优先使用 storedTypeName
 enum EventType: String, Codable, CaseIterable {
     case hearing = "开庭", meeting = "会见", deadline = "期限", file = "立案", other = "其他"
     var icon: String {
@@ -66,6 +69,24 @@ func safeColor(name: String) -> Color {
 }
 
 // MARK: - 实体模型
+
+// MARK: 新增：自定义日程类型标签
+@Model
+final class EventTypeTag {
+    var id: UUID = UUID()
+    var name: String
+    var icon: String
+    var isSystem: Bool // 是否为系统预设
+    var order: Int
+    
+    init(name: String, icon: String, isSystem: Bool = false, order: Int = 0) {
+        self.name = name
+        self.icon = icon
+        self.isSystem = isSystem
+        self.order = order
+    }
+}
+
 @Model
 final class AttachmentFolder {
     var id: UUID = UUID(); var name: String; var createDate: Date = Date()
@@ -91,11 +112,18 @@ final class CaseAttachment {
 @Model
 final class Hearing {
     var id: UUID = UUID()
-    var name: String // 新增：具体的日程标题
+    var name: String
     var date: Date
     var location: String
     var stage: HearingStage
+    
+    // 逻辑分类类型（保留用于代码逻辑判断）
     var type: EventType = EventType.hearing
+    
+    // 新增：存储自定义类型名称和图标
+    var storedTypeName: String?
+    var storedTypeIcon: String?
+    
     var isPinned: Bool = false
     var summary: String?
     var result: HearingResult?
@@ -106,9 +134,23 @@ final class Hearing {
     
     var isPast: Bool { date < Date() }
     
-    init(name: String, date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false, systemEventId: String? = nil) {
+    // 计算属性：优先显示自定义的，没有则回退到枚举
+    var displayType: String { storedTypeName ?? type.rawValue }
+    var displayIcon: String { storedTypeIcon ?? type.icon }
+    
+    // 更新初始化方法，加入 customTypeName 和 customIconName
+    init(name: String, date: Date, location: String, stage: HearingStage = .other, type: EventType = .hearing, summary: String? = nil, result: HearingResult? = nil, isPinned: Bool = false, systemEventId: String? = nil, customTypeName: String? = nil, customIconName: String? = nil) {
         self.name = name
-        self.date = date; self.location = location; self.stage = stage; self.type = type; self.summary = summary; self.result = result; self.isPinned = isPinned; self.systemEventId = systemEventId
+        self.date = date
+        self.location = location
+        self.stage = stage
+        self.type = type
+        self.summary = summary
+        self.result = result
+        self.isPinned = isPinned
+        self.systemEventId = systemEventId
+        self.storedTypeName = customTypeName
+        self.storedTypeIcon = customIconName
     }
 }
 

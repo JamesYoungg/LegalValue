@@ -3,11 +3,11 @@ import SwiftData
 
 // 路由状态定义
 enum AppActiveSheet: Identifiable {
-    case dispatch(URL)                              // 1. 分发中心
-    case invoiceImport([URL])                       // 2. 发票导入
+    case dispatch(URL)                      // 1. 分发中心
+    case invoiceImport([URL])               // 2. 发票导入
     case casePicker(URL, CasePickerSheet.PickerMode)// 3. 选择案件 (中间态)
-    case folderPicker(URL, LegalCase)               // 4. 选择文件夹 (附件终态)
-    case summonsConfirm(URL, LegalCase)             // 5. 传票确认 (传票终态)
+    case folderPicker(URL, LegalCase)       // 4. 选择文件夹 (附件终态)
+    case summonsConfirm(URL, LegalCase)     // 5. 传票确认 (传票终态)
     
     var id: String {
         switch self {
@@ -31,7 +31,8 @@ struct LegalValueApp: App {
             Hearing.self,
             AttachmentFolder.self,
             InvoiceItem.self,
-            ReimbursementBatch.self
+            ReimbursementBatch.self,
+            EventTypeTag.self // ✅ 新增：注册自定义日程类型标签模型
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         do {
