@@ -12,6 +12,7 @@ enum NavigationTarget: Hashable {
 
 struct ProjectListView: View {
     @Environment(\.modelContext) private var modelContext
+    // 首页只显示未归档
     @Query(filter: #Predicate<LegalCase> { !$0.isArchived }, sort: \LegalCase.createDate, order: .reverse) private var activeCases: [LegalCase]
     
     // [检查限制逻辑]
@@ -108,7 +109,7 @@ struct ProjectListView: View {
                     ScrollView {
                         VStack(spacing: 20) {
                             
-                            // MARK: - 2. 核心概览 (融合提成配置)
+                            // MARK: - 2. 核心概览
                             if searchText.isEmpty && !isSearchFocused {
                                 ProjectOverviewCard(
                                     cases: activeCases,
@@ -119,7 +120,6 @@ struct ProjectListView: View {
                                 .padding(.horizontal)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                                
-                                // 免费版额度提示
                                 if !isVIPUser {
                                     limitProgressBar
                                 }
@@ -163,7 +163,7 @@ struct ProjectListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: LegalCase.self) { c in ReceiptView(legalCase: c) }
             .navigationDestination(for: NavigationTarget.self) { target in
-                if target == .archived { ArchivedListView() }
+                if target == .archived { ArchivedListView() } // 需确保 ArchivedListView 存在
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -227,7 +227,6 @@ struct ProjectListView: View {
         }
     }
     
-    // MARK: - 拆分的视图组件
     var limitProgressBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -271,9 +270,9 @@ struct ProjectListView: View {
         return list.sorted { sortOption == .dateDesc ? $0.createDate > $1.createDate : $0.revenueCap > $1.revenueCap }
     }
     
-    // MARK: - 💉 真实数据注入 (10条超详细南京律师数据)
+    // MARK: - 💉 真实数据注入 (5 Active + 5 Archived)
     private func injectRealisticData() {
-        print("⚡️ 开始重置并注入10条南京真实律师数据...")
+        print("⚡️ 开始重置并注入10条南京真实律师数据 (5进行 + 5归档)...")
         do {
             try? modelContext.delete(model: InvoiceItem.self)
             try? modelContext.delete(model: FlowItem.self)
@@ -287,172 +286,157 @@ struct ProjectListView: View {
 
         let calendar = Calendar.current; let now = Date()
         
-        // 🚀 修复1：将参数名 'val' 改回 'value' 以匹配调用
+        // Helper: Add Flow
         func addFlow(_ c: LegalCase, day: Int, name: String, type: ItemType, value: Double, note: String = "") {
             guard let d = calendar.date(byAdding: .day, value: day, to: now) else { return }
             let item = FlowItem(date: d, name: name, type: type, value: value, note: note); item.legalCase = c; modelContext.insert(item)
         }
         
-        // 辅助：快速添加日程
+        // Helper: Add Hearing
         func addHear(_ c: LegalCase, day: Int, hour: Int, loc: String, type: EventType, sum: String, pinned: Bool = false) {
             guard let dDay = calendar.date(byAdding: .day, value: day, to: now), let d = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }
             let h = Hearing(name: "\(c.name) \(type.rawValue)", date: d, location: loc, stage: .other, type: type, summary: sum, isPinned: pinned); h.legalCase = c; modelContext.insert(h)
         }
 
-        // --- 案件 1: 劳动仲裁 (雨花台/软件谷) ---
+        // ==========================================
+        // 🟢 进行中案件 (Active) - 5个
+        // ==========================================
+
+        // 1. 劳动仲裁 (雨花台)
         let c1 = LegalCase(name: "张某诉某科技公司违法辞退仲裁", createDate: calendar.date(byAdding: .month, value: -2, to: now)!, caseType: "仲裁", revenueCap: 8000, costLimit: 800)
         c1.caseNumber = "宁雨劳人仲案(2026) 302号"; modelContext.insert(c1)
-        // 收入
         addFlow(c1, day: -58, name: "前期律师费", type: .income, value: 5000)
-        // 成本 (>4种)
         addFlow(c1, day: -55, name: "地铁通勤(1号线)", type: .cost, value: 4, note: "往返天隆寺")
-        addFlow(c1, day: -50, name: "材料打印费", type: .cost, value: 35, note: "证据册3套")
-        addFlow(c1, day: -45, name: "工商局查档费", type: .cost, value: 20)
-        addFlow(c1, day: -40, name: "顺丰同城急送", type: .cost, value: 18, note: "给客户寄材料")
-        addFlow(c1, day: -2, name: "工作午餐", type: .cost, value: 28, note: "罗森便利店")
-        // 时间 (>24h)
-        addFlow(c1, day: -60, name: "客户首次面谈", type: .time, value: 2.5)
-        addFlow(c1, day: -55, name: "整理证据材料", type: .time, value: 4.0)
-        addFlow(c1, day: -50, name: "起草仲裁申请书", type: .time, value: 3.5)
-        addFlow(c1, day: -40, name: "立案", type: .time, value: 3.0)
-        addFlow(c1, day: -10, name: "庭前辅导", type: .time, value: 2.0)
-        addFlow(c1, day: 2, name: "开庭", type: .time, value: 4.0) // Future
-        addFlow(c1, day: -15, name: "检索类案", type: .time, value: 5.0)
-        // 日程 (>5)
-        // 🚀 修复2：将 .filing 改为 .other
-        addHear(c1, day: -40, hour: 9, loc: "雨花台劳动仲裁委", type: .other, sum: "提交立案材料")
-        addHear(c1, day: -20, hour: 14, loc: "律所会议室", type: .meeting, sum: "证据交换前沟通")
-        addHear(c1, day: 2, hour: 9, loc: "仲裁委第二庭", type: .hearing, sum: "正式开庭审理", pinned: true)
-        addHear(c1, day: 5, hour: 10, loc: "线上", type: .other, sum: "调解沟通")
-        addHear(c1, day: 30, hour: 17, loc: "-", type: .deadline, sum: "举证期限届满")
+        addFlow(c1, day: -50, name: "材料打印费", type: .cost, value: 35); addFlow(c1, day: -45, name: "查档", type: .cost, value: 20)
+        addFlow(c1, day: -40, name: "同城急送", type: .cost, value: 18); addFlow(c1, day: -2, name: "工作午餐", type: .cost, value: 28)
+        for i in 1...6 { addFlow(c1, day: -60 + i*5, name: "案头工作-\(i)", type: .time, value: 3.0) }
+        addHear(c1, day: -40, hour: 9, loc: "雨花台仲裁委", type: .other, sum: "立案")
+        addHear(c1, day: -20, hour: 14, loc: "律所", type: .meeting, sum: "庭前沟通")
+        addHear(c1, day: 2, hour: 9, loc: "仲裁委第二庭", type: .hearing, sum: "开庭", pinned: true)
+        addHear(c1, day: 5, hour: 10, loc: "线上", type: .other, sum: "调解")
+        addHear(c1, day: 30, hour: 17, loc: "-", type: .deadline, sum: "举证期限")
 
-        // --- 案件 2: 交通事故 (江宁) ---
+        // 2. 交通事故 (江宁)
         let c2 = LegalCase(name: "刘某交通事故人身损害赔偿", createDate: calendar.date(byAdding: .month, value: -3, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 2000)
         c2.caseNumber = "(2025) 苏0115 民初 1211号"; modelContext.insert(c2)
         addFlow(c2, day: -85, name: "启动资金", type: .income, value: 5000)
-        // Cost
-        addFlow(c2, day: -80, name: "滴滴出行", type: .cost, value: 65, note: "去江宁交警大队")
-        addFlow(c2, day: -75, name: "医院调档复印", type: .cost, value: 50)
-        addFlow(c2, day: -70, name: "邮寄立案", type: .cost, value: 12)
-        addFlow(c2, day: -60, name: "鉴定费垫付", type: .cost, value: 2000)
-        addFlow(c2, day: -30, name: "停车费", type: .cost, value: 15)
-        // Time
-        addFlow(c2, day: -85, name: "案情分析", type: .time, value: 3.0)
-        addFlow(c2, day: -80, name: "调取事故认定书", type: .time, value: 4.0)
-        addFlow(c2, day: -60, name: "陪同鉴定", type: .time, value: 5.0)
-        addFlow(c2, day: -20, name: "起草起诉状", type: .time, value: 3.0)
-        addFlow(c2, day: -5, name: "计算赔偿清单", type: .time, value: 4.0)
-        addFlow(c2, day: 0, name: "庭前调解", type: .time, value: 2.0)
-        addFlow(c2, day: -10, name: "整理医疗票据", type: .time, value: 3.0)
-        // Schedule
-        addHear(c2, day: -80, hour: 14, loc: "江宁交警大队", type: .other, sum: "调取事故认定书")
-        addHear(c2, day: -60, hour: 9, loc: "司法鉴定所", type: .other, sum: "伤残等级鉴定")
-        addHear(c2, day: -10, hour: 9, loc: "江宁开发区法院", type: .meeting, sum: "庭前谈话")
-        addHear(c2, day: 7, hour: 14, loc: "江宁法院第五法庭", type: .hearing, sum: "一审开庭", pinned: true)
-        addHear(c2, day: 20, hour: 9, loc: "律所", type: .meeting, sum: "判决书领取及分析")
+        addFlow(c2, day: -80, name: "滴滴出行", type: .cost, value: 65); addFlow(c2, day: -75, name: "调档复印", type: .cost, value: 50)
+        addFlow(c2, day: -70, name: "邮寄立案", type: .cost, value: 12); addFlow(c2, day: -60, name: "鉴定费", type: .cost, value: 2000)
+        for i in 1...7 { addFlow(c2, day: -85 + i*5, name: "准备工作-\(i)", type: .time, value: 4.0) }
+        addHear(c2, day: -80, hour: 14, loc: "江宁交警", type: .other, sum: "调取事故单")
+        addHear(c2, day: -60, hour: 9, loc: "鉴定所", type: .other, sum: "伤残鉴定")
+        addHear(c2, day: -10, hour: 9, loc: "江宁开发区法院", type: .meeting, sum: "谈话")
+        addHear(c2, day: 7, hour: 14, loc: "江宁法院", type: .hearing, sum: "一审开庭", pinned: true)
+        addHear(c2, day: 20, hour: 9, loc: "律所", type: .meeting, sum: "判决分析")
 
-        // --- 案件 3: 刑事辩护 (鼓楼) ---
-        let c3 = LegalCase(name: "王某涉嫌帮助信息网络犯罪活动罪", createDate: calendar.date(byAdding: .day, value: -25, to: now)!, caseType: "刑事", revenueCap: 20000, costLimit: 1500)
+        // 3. 刑事辩护 (鼓楼)
+        let c3 = LegalCase(name: "王某涉嫌帮信罪辩护", createDate: calendar.date(byAdding: .day, value: -25, to: now)!, caseType: "刑事", revenueCap: 20000, costLimit: 1500)
         modelContext.insert(c3)
         addFlow(c3, day: -24, name: "全额律师费", type: .income, value: 20000)
-        // Cost
-        addFlow(c3, day: -23, name: "打车去看守所", type: .cost, value: 45)
-        addFlow(c3, day: -23, name: "核酸检测(旧规)", type: .cost, value: 16) // 假设某些特殊要求
-        addFlow(c3, day: -20, name: "给家属寄材料", type: .cost, value: 22)
-        addFlow(c3, day: -15, name: "阅卷光盘刻录", type: .cost, value: 10)
-        addFlow(c3, day: -10, name: "差旅住宿", type: .cost, value: 350, note: "家属在外地")
-        // Time
-        addFlow(c3, day: -23, name: "首次会见", type: .time, value: 6.0) // 含路途
-        addFlow(c3, day: -18, name: "阅卷", type: .time, value: 8.0)
-        addFlow(c3, day: -15, name: "撰写辩护意见", type: .time, value: 5.0)
-        addFlow(c3, day: -10, name: "与检察官沟通", type: .time, value: 2.0)
-        addFlow(c3, day: -5, name: "再次会见", type: .time, value: 4.0)
-        // Schedule
-        addHear(c3, day: -23, hour: 14, loc: "南京市第三看守所", type: .meeting, sum: "首次会见嫌疑人")
-        addHear(c3, day: -15, hour: 9, loc: "鼓楼区检察院", type: .other, sum: "阅卷")
-        addHear(c3, day: -10, hour: 10, loc: "检察院", type: .meeting, sum: "提交法律意见书")
-        addHear(c3, day: 3, hour: 9, loc: "鼓楼法院", type: .hearing, sum: "开庭审理", pinned: true)
-        addHear(c3, day: 30, hour: 17, loc: "-", type: .deadline, sum: "上诉期届满")
+        addFlow(c3, day: -23, name: "打车看守所", type: .cost, value: 45); addFlow(c3, day: -23, name: "打印", type: .cost, value: 16)
+        addFlow(c3, day: -20, name: "寄信", type: .cost, value: 22); addFlow(c3, day: -15, name: "刻录光盘", type: .cost, value: 10)
+        addFlow(c3, day: -10, name: "差旅费", type: .cost, value: 350)
+        for i in 1...6 { addFlow(c3, day: -24 + i*2, name: "阅卷会见-\(i)", type: .time, value: 5.0) }
+        addHear(c3, day: -23, hour: 14, loc: "第三看守所", type: .meeting, sum: "会见")
+        addHear(c3, day: -15, hour: 9, loc: "鼓楼检察院", type: .other, sum: "阅卷")
+        addHear(c3, day: -10, hour: 10, loc: "检察院", type: .meeting, sum: "法律意见")
+        addHear(c3, day: 3, hour: 9, loc: "鼓楼法院", type: .hearing, sum: "开庭", pinned: true)
+        addHear(c3, day: 30, hour: 17, loc: "-", type: .deadline, sum: "上诉期")
 
-        // --- 案件 4: 装修合同纠纷 (秦淮) ---
-        let c4 = LegalCase(name: "李某诉某装饰公司装修合同纠纷", createDate: calendar.date(byAdding: .day, value: -100, to: now)!, caseType: "民事", revenueCap: 12000, costLimit: 1000)
-        c4.caseNumber = "(2025) 苏0104 民初 88号"; modelContext.insert(c4)
-        addFlow(c4, day: -90, name: "首期费用", type: .income, value: 6000)
-        // Cost
-        addFlow(c4, day: -80, name: "现场勘验打车", type: .cost, value: 35)
-        addFlow(c4, day: -70, name: "彩色照片打印", type: .cost, value: 60)
-        addFlow(c4, day: -60, name: "保全保险费", type: .cost, value: 500)
-        addFlow(c4, day: -50, name: "法院传票邮寄", type: .cost, value: 12)
-        // Time
-        addFlow(c4, day: -90, name: "合同审查", type: .time, value: 3.0)
-        addFlow(c4, day: -80, name: "现场取证", type: .time, value: 4.0)
-        addFlow(c4, day: -70, name: "起草起诉状", type: .time, value: 3.0)
-        addFlow(c4, day: -60, name: "网上立案", type: .time, value: 1.0)
-        addFlow(c4, day: -30, name: "庭审", type: .time, value: 3.0)
-        addFlow(c4, day: -10, name: "代理词撰写", type: .time, value: 4.0)
-        addFlow(c4, day: -5, name: "补充证据", type: .time, value: 2.0)
-        addFlow(c4, day: 0, name: "结案归档", type: .time, value: 2.0)
-        // Schedule
-        addHear(c4, day: -80, hour: 10, loc: "客户新房", type: .other, sum: "现场取证")
-        // 🚀 修复3：将 .filing 改为 .other
-        addHear(c4, day: -60, hour: 9, loc: "秦淮法院", type: .other, sum: "提交立案")
-        addHear(c4, day: -30, hour: 9, loc: "秦淮法院", type: .hearing, sum: "第一次开庭")
-        addHear(c4, day: -10, hour: 14, loc: "线上", type: .meeting, sum: "与法官沟通调解")
-        addHear(c4, day: 15, hour: 9, loc: "法院", type: .other, sum: "领取判决书")
+        // 4. 离婚纠纷 (玄武)
+        let c4 = LegalCase(name: "陈某离婚纠纷", createDate: calendar.date(byAdding: .month, value: -1, to: now)!, caseType: "民事", revenueCap: 12000, costLimit: 1000)
+        modelContext.insert(c4)
+        addFlow(c4, day: -25, name: "首付款", type: .income, value: 6000)
+        addFlow(c4, day: -20, name: "调档", type: .cost, value: 50); addFlow(c4, day: -15, name: "打印", type: .cost, value: 40)
+        addFlow(c4, day: -10, name: "交通", type: .cost, value: 30); addFlow(c4, day: -5, name: "快递", type: .cost, value: 12)
+        for i in 1...8 { addFlow(c4, day: -25 + i*2, name: "起草文书-\(i)", type: .time, value: 3.0) }
+        addHear(c4, day: -20, hour: 9, loc: "玄武法院", type: .other, sum: "立案")
+        addHear(c4, day: -10, hour: 14, loc: "社区", type: .other, sum: "调查")
+        addHear(c4, day: -5, hour: 9, loc: "律所", type: .meeting, sum: "沟通")
+        addHear(c4, day: 10, hour: 9, loc: "玄武法院", type: .hearing, sum: "开庭")
+        addHear(c4, day: 40, hour: 17, loc: "-", type: .deadline, sum: "举证期限")
 
-        // --- 案件 5: 常年法律顾问 (新街口) ---
-        let c5 = LegalCase(name: "南京某文化传媒公司2026常法", createDate: calendar.date(byAdding: .day, value: -10, to: now)!, caseType: "顾问", revenueCap: 30000, costLimit: 500)
+        // 5. 常年顾问 (新街口)
+        let c5 = LegalCase(name: "某文化传媒公司2026常法", createDate: calendar.date(byAdding: .day, value: -10, to: now)!, caseType: "顾问", revenueCap: 30000, costLimit: 500)
         modelContext.insert(c5)
-        addFlow(c5, day: -9, name: "顾问费(半年)", type: .income, value: 15000)
-        // Cost
-        addFlow(c5, day: -8, name: "合同装订封皮", type: .cost, value: 25)
-        addFlow(c5, day: -5, name: "地铁通勤", type: .cost, value: 2)
-        addFlow(c5, day: -5, name: "星巴克会议", type: .cost, value: 68)
-        addFlow(c5, day: -2, name: "闪送文件", type: .cost, value: 16)
-        // Time
-        addFlow(c5, day: -9, name: "合同库梳理", type: .time, value: 6.0)
-        addFlow(c5, day: -8, name: "劳动合同修订", type: .time, value: 3.0)
-        addFlow(c5, day: -5, name: "上门值班", type: .time, value: 4.0)
-        addFlow(c5, day: -3, name: "股权架构咨询", type: .time, value: 2.0)
-        addFlow(c5, day: -1, name: "租赁合同审核", type: .time, value: 1.5)
-        addFlow(c5, day: 0, name: "日常咨询", type: .time, value: 0.5)
-        addFlow(c5, day: -2, name: "函件起草", type: .time, value: 1.5)
-        addFlow(c5, day: -4, name: "培训PPT制作", type: .time, value: 4.0)
-        // Schedule
-        addHear(c5, day: -5, hour: 14, loc: "新街口得基广场", type: .meeting, sum: "管理层会议")
-        addHear(c5, day: 10, hour: 14, loc: "客户公司", type: .other, sum: "全员法律培训")
-        addHear(c5, day: 30, hour: 9, loc: "-", type: .deadline, sum: "月度服务报告")
-        addHear(c5, day: 60, hour: 9, loc: "-", type: .deadline, sum: "季度合同库更新")
-        addHear(c5, day: 90, hour: 9, loc: "客户公司", type: .meeting, sum: "季度复盘")
+        addFlow(c5, day: -9, name: "顾问费", type: .income, value: 15000)
+        addFlow(c5, day: -8, name: "合同封皮", type: .cost, value: 25); addFlow(c5, day: -5, name: "地铁", type: .cost, value: 2)
+        addFlow(c5, day: -5, name: "星巴克", type: .cost, value: 68); addFlow(c5, day: -2, name: "闪送", type: .cost, value: 16)
+        for i in 1...8 { addFlow(c5, day: -9 + i, name: "合同审改-\(i)", type: .time, value: 3.5) }
+        addHear(c5, day: -5, hour: 14, loc: "德基广场", type: .meeting, sum: "会议")
+        addHear(c5, day: 10, hour: 14, loc: "客户公司", type: .other, sum: "培训")
+        addHear(c5, day: 30, hour: 9, loc: "-", type: .deadline, sum: "月报")
+        addHear(c5, day: 60, hour: 9, loc: "-", type: .deadline, sum: "库更新")
+        addHear(c5, day: 90, hour: 9, loc: "客户公司", type: .meeting, sum: "复盘")
 
-        // 6-10. 批量生成真实数据
-        let templates = [
-            ("张三离婚纠纷", "民事", "玄武区法院", 10000.0),
-            ("某公司买卖合同违约", "民事", "浦口区法院", 18000.0),
-            ("李四民间借贷追偿", "民事", "栖霞区法院", 8000.0),
-            ("王五故意伤害案", "刑事", "建邺区法院", 25000.0),
-            ("某图片侵权批量维权", "知识产权", "南京中院", 50000.0)
-        ]
-        
-        for (i, t) in templates.enumerated() {
-            let c = LegalCase(name: t.0, createDate: calendar.date(byAdding: .day, value: -120 + i*10, to: now)!, caseType: t.1, revenueCap: t.3, costLimit: 1000)
-            modelContext.insert(c)
-            addFlow(c, day: -100, name: "律师费", type: .income, value: t.3 * 0.5)
-            // 4种成本
-            addFlow(c, day: -90, name: "交通费", type: .cost, value: Double(20 + i*5))
-            addFlow(c, day: -80, name: "打印费", type: .cost, value: 30)
-            addFlow(c, day: -70, name: "邮寄费", type: .cost, value: 12)
-            addFlow(c, day: -60, name: "查档费", type: .cost, value: 50)
-            // 凑足时间
-            for j in 1...8 { addFlow(c, day: -100 + j*10, name: "案头工作-\(j)", type: .time, value: 3.5) }
-            // 5日程
-            // 🚀 修复4：将 .filing 改为 .other
-            addHear(c, day: -90, hour: 9, loc: t.2, type: .other, sum: "立案")
-            addHear(c, day: -60, hour: 14, loc: t.2, type: .hearing, sum: "第一次开庭")
-            addHear(c, day: -30, hour: 9, loc: "律所", type: .meeting, sum: "案情沟通")
-            addHear(c, day: 5 + i, hour: 10, loc: "线上", type: .other, sum: "调解沟通")
-            addHear(c, day: 30, hour: 17, loc: "-", type: .deadline, sum: "举证期限")
-        }
+        // ==========================================
+        // 🔴 归档案件 (Archived) - 5个
+        // ==========================================
+
+        // 6. 建设工程 (秦淮) - 已归档
+        let c6 = LegalCase(name: "某建筑公司工程款纠纷", createDate: calendar.date(byAdding: .month, value: -14, to: now)!, caseType: "民事", revenueCap: 50000, costLimit: 5000, isArchived: true)
+        modelContext.insert(c6)
+        addFlow(c6, day: -400, name: "律师费", type: .income, value: 50000)
+        addFlow(c6, day: -300, name: "差旅", type: .cost, value: 2000); addFlow(c6, day: -200, name: "保全", type: .cost, value: 5000)
+        addFlow(c6, day: -100, name: "复印", type: .cost, value: 200); addFlow(c6, day: -50, name: "快递", type: .cost, value: 50)
+        for i in 1...10 { addFlow(c6, day: -400 + i*30, name: "办案工时-\(i)", type: .time, value: 5.0) }
+        addHear(c6, day: -350, hour: 9, loc: "秦淮法院", type: .hearing, sum: "一审")
+        addHear(c6, day: -300, hour: 9, loc: "南京中院", type: .hearing, sum: "二审")
+        addHear(c6, day: -200, hour: 10, loc: "律所", type: .meeting, sum: "结案沟通")
+        addHear(c6, day: -150, hour: 9, loc: "法院", type: .other, sum: "领判决")
+        addHear(c6, day: -100, hour: 9, loc: "律所", type: .other, sum: "归档")
+
+        // 7. 民间借贷 (浦口) - 已归档
+        let c7 = LegalCase(name: "李四民间借贷追偿", createDate: calendar.date(byAdding: .month, value: -8, to: now)!, caseType: "民事", revenueCap: 8000, costLimit: 500, isArchived: true)
+        modelContext.insert(c7)
+        addFlow(c7, day: -230, name: "律师费", type: .income, value: 8000)
+        addFlow(c7, day: -220, name: "交通", type: .cost, value: 50); addFlow(c7, day: -210, name: "打印", type: .cost, value: 20)
+        addFlow(c7, day: -200, name: "公告费", type: .cost, value: 300); addFlow(c7, day: -180, name: "快递", type: .cost, value: 15)
+        for i in 1...8 { addFlow(c7, day: -230 + i*10, name: "起诉准备-\(i)", type: .time, value: 3.0) }
+        addHear(c7, day: -220, hour: 9, loc: "浦口法院", type: .other, sum: "立案")
+        addHear(c7, day: -190, hour: 9, loc: "浦口法院", type: .hearing, sum: "开庭")
+        addHear(c7, day: -150, hour: 10, loc: "执行局", type: .meeting, sum: "执行谈话")
+        addHear(c7, day: -120, hour: 9, loc: "律所", type: .other, sum: "回款确认")
+        addHear(c7, day: -100, hour: 9, loc: "档案室", type: .other, sum: "归档")
+
+        // 8. 知识产权 (中院) - 已归档
+        let c8 = LegalCase(name: "某图片侵权批量维权", createDate: calendar.date(byAdding: .month, value: -12, to: now)!, caseType: "民事", revenueCap: 45000, costLimit: 3000, isArchived: true)
+        modelContext.insert(c8)
+        addFlow(c8, day: -350, name: "风险代理费", type: .income, value: 45000)
+        addFlow(c8, day: -340, name: "公证费", type: .cost, value: 2000); addFlow(c8, day: -330, name: "购买样图", type: .cost, value: 500)
+        addFlow(c8, day: -320, name: "打印", type: .cost, value: 100); addFlow(c8, day: -300, name: "交通", type: .cost, value: 200)
+        for i in 1...12 { addFlow(c8, day: -350 + i*20, name: "取证-\(i)", type: .time, value: 4.0) }
+        addHear(c8, day: -330, hour: 14, loc: "公证处", type: .other, sum: "取证公证")
+        addHear(c8, day: -300, hour: 9, loc: "南京中院", type: .other, sum: "立案")
+        addHear(c8, day: -250, hour: 9, loc: "南京中院", type: .hearing, sum: "开庭")
+        addHear(c8, day: -200, hour: 14, loc: "线上", type: .meeting, sum: "调解")
+        addHear(c8, day: -150, hour: 9, loc: "-", type: .deadline, sum: "结案")
+
+        // 9. 商铺租赁 (栖霞) - 已归档
+        let c9 = LegalCase(name: "仙林某商铺租赁合同纠纷", createDate: calendar.date(byAdding: .month, value: -6, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 1000, isArchived: true)
+        modelContext.insert(c9)
+        addFlow(c9, day: -170, name: "律师费", type: .income, value: 15000)
+        addFlow(c9, day: -160, name: "打车", type: .cost, value: 40); addFlow(c9, day: -150, name: "打印", type: .cost, value: 30)
+        addFlow(c9, day: -140, name: "快递", type: .cost, value: 15); addFlow(c9, day: -130, name: "餐费", type: .cost, value: 50)
+        for i in 1...9 { addFlow(c9, day: -170 + i*15, name: "工作-\(i)", type: .time, value: 3.0) }
+        addHear(c9, day: -160, hour: 10, loc: "现场", type: .other, sum: "查看场地")
+        addHear(c9, day: -140, hour: 9, loc: "栖霞法院", type: .other, sum: "立案")
+        addHear(c9, day: -100, hour: 9, loc: "栖霞法院", type: .hearing, sum: "开庭")
+        addHear(c9, day: -50, hour: 14, loc: "律所", type: .meeting, sum: "收到判决")
+        addHear(c9, day: -10, hour: 9, loc: "档案室", type: .other, sum: "归档")
+
+        // 10. 遗产继承 (建邺) - 已归档
+        let c10 = LegalCase(name: "王某遗产继承纠纷", createDate: calendar.date(byAdding: .month, value: -10, to: now)!, caseType: "民事", revenueCap: 30000, costLimit: 2000, isArchived: true)
+        modelContext.insert(c10)
+        addFlow(c10, day: -290, name: "律师费", type: .income, value: 30000)
+        addFlow(c10, day: -280, name: "调档", type: .cost, value: 100); addFlow(c10, day: -270, name: "交通", type: .cost, value: 80)
+        addFlow(c10, day: -260, name: "打印", type: .cost, value: 50); addFlow(c10, day: -250, name: "公证费", type: .cost, value: 1000)
+        for i in 1...10 { addFlow(c10, day: -290 + i*25, name: "沟通-\(i)", type: .time, value: 4.5) }
+        addHear(c10, day: -280, hour: 9, loc: "派出所", type: .other, sum: "调户籍")
+        addHear(c10, day: -250, hour: 14, loc: "不动产中心", type: .other, sum: "查房产")
+        addHear(c10, day: -200, hour: 9, loc: "建邺法院", type: .hearing, sum: "开庭")
+        addHear(c10, day: -150, hour: 10, loc: "律所", type: .meeting, sum: "家庭会议")
+        addHear(c10, day: -100, hour: 9, loc: "-", type: .other, sum: "结案")
 
         try? modelContext.save()
     }
@@ -461,44 +445,25 @@ struct ProjectListView: View {
 // MARK: - 空状态视图
 struct EmptyStateView: View {
     @Binding var showAddSheet: Bool
-    
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 40))
-                .foregroundStyle(.gray.opacity(0.3))
+            Image(systemName: "doc.text.magnifyingglass").font(.system(size: 40)).foregroundStyle(.gray.opacity(0.3))
             VStack(spacing: 6) {
-                Text("暂无进行中案件")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Button("立即新增") {
-                    showAddSheet = true
-                }
-                .font(.caption)
-                .foregroundStyle(.blue)
+                Text("暂无进行中案件").font(.subheadline).foregroundStyle(.secondary)
+                Button("立即新增") { showAddSheet = true }.font(.caption).foregroundStyle(.blue)
             }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
+        }.frame(maxWidth: .infinity).padding(.top, 60)
     }
 }
 
-// MARK: - 基础组件 (ProjectCardView 保持不变)
-// 确保下方组件已包含，若在其他文件中可移除重复定义
-
-// 为了完整性，这里补充上 ProjectCardView 的代码
+// MARK: - 基础组件
 struct ProjectCardView: View {
     let legalCase: LegalCase
     var isCard: Bool = true
     
-    let carbonBlack = Color(red: 0.11, green: 0.11, blue: 0.12)
-    
     var upcomingEvents: [Hearing] {
-        let now = Date()
-        let calendar = Calendar.current
-        return legalCase.hearings
-            .filter { $0.date >= now || calendar.isDateInToday($0.date) }
-            .sorted { $0.date < $1.date }
+        let now = Date(); let calendar = Calendar.current
+        return legalCase.hearings.filter { $0.date >= now || calendar.isDateInToday($0.date) }.sorted { $0.date < $1.date }
     }
     
     func getCaseTypeIcon(_ type: String) -> String {
@@ -510,24 +475,17 @@ struct ProjectCardView: View {
     }
     
     func getTimeRemaining(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let now = Date()
-        
+        let calendar = Calendar.current; let now = Date()
         if calendar.isDateInToday(date) {
             let hours = calendar.dateComponents([.hour], from: now, to: date).hour ?? 0
-            if hours > 0 { return "剩 \(hours) 小时" }
-            return "即将/进行中"
+            return hours > 0 ? "剩 \(hours) 小时" : "即将/进行中"
         } else {
-            let startOfNow = calendar.startOfDay(for: now)
-            let startOfDate = calendar.startOfDay(for: date)
-            let days = calendar.dateComponents([.day], from: startOfNow, to: startOfDate).day ?? 0
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
             return "剩 \(days) 天"
         }
     }
     
-    func getOpacity(for index: Int) -> Double {
-        return max(0.04, 0.12 - (Double(index) * 0.02))
-    }
+    func getOpacity(for index: Int) -> Double { max(0.04, 0.12 - (Double(index) * 0.02)) }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -547,33 +505,18 @@ struct ProjectCardView: View {
                     Text(legalCase.totalIncome > 0 ? "已收¥\(Int(legalCase.totalIncome))" : "等待回款").font(.system(size: 9)).bold().foregroundStyle(legalCase.totalIncome > 0 ? .red : .gray)
                 }
             }
-            
             if !upcomingEvents.isEmpty {
                 VStack(spacing: 6) {
                     ForEach(Array(upcomingEvents.enumerated()), id: \.element.id) { index, event in
                         HStack(spacing: 8) {
-                            Image(systemName: getCaseTypeIcon(legalCase.caseType))
-                                .font(.system(size: 10))
-                                .foregroundStyle(.red)
-                                .opacity(0.8)
-                            Text(event.name.isEmpty ? event.type.rawValue : event.name)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
-                                .lineLimit(1)
+                            Image(systemName: getCaseTypeIcon(legalCase.caseType)).font(.system(size: 10)).foregroundStyle(.red).opacity(0.8)
+                            Text(event.name.isEmpty ? event.type.rawValue : event.name).font(.system(size: 11, weight: .bold)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12)).lineLimit(1)
                             Spacer()
-                            Text(getTimeRemaining(event.date))
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.red)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.red.opacity(getOpacity(for: index)))
-                        .cornerRadius(6)
+                            Text(getTimeRemaining(event.date)).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.red)
+                        }.padding(.horizontal, 10).padding(.vertical, 6).background(Color.red.opacity(getOpacity(for: index))).cornerRadius(6)
                     }
-                }
-                .padding(.vertical, 4)
+                }.padding(.vertical, 4)
             }
-            
             if !legalCase.items.isEmpty {
                 Divider().opacity(0.5)
                 VStack(alignment: .leading, spacing: 4) {
@@ -594,12 +537,8 @@ struct ProjectCardView: View {
         .shadow(color: isCard ? .black.opacity(0.05) : .clear, radius: 8, x: 0, y: 4)
         .padding(.horizontal, isCard ? 0 : 4)
     }
-    func getValueStr(_ item: FlowItem) -> String {
-        switch item.type { case .time: return "\(item.value)h"; case .cost: return "-¥\(Int(item.value))"; case .income: return "+¥\(Int(item.value))" }
-    }
-    func tagColor(for type: String) -> Color {
-        if type.contains("民事") { return .blue }; if type.contains("刑事") { return .orange }; if type.contains("顾问") { return .purple }; return .gray
-    }
+    func getValueStr(_ item: FlowItem) -> String { switch item.type { case .time: return "\(item.value)h"; case .cost: return "-¥\(Int(item.value))"; case .income: return "+¥\(Int(item.value))" } }
+    func tagColor(for type: String) -> Color { if type.contains("民事") { return .blue }; if type.contains("刑事") { return .orange }; if type.contains("顾问") { return .purple }; return .gray }
 }
 
 struct TagView: View {
@@ -620,13 +559,12 @@ struct CommissionSettingSheet: View {
     }
 }
 
-// MARK: - 概览卡片 (已融合提成配置)
+// MARK: - 概览卡片
 private struct ProjectOverviewCard: View {
     let cases: [LegalCase]
     let title: String
     let commissionRate: Double
     let onConfigCommission: () -> Void
-    
     var totalCap: Double { cases.reduce(0) { $0 + $1.revenueCap } }
     var totalIncome: Double { cases.reduce(0) { $0 + $1.totalIncome } }
     var totalPending: Double { totalCap - totalIncome }
@@ -637,108 +575,40 @@ private struct ProjectOverviewCard: View {
             HStack {
                 Text(title).font(.headline).bold().foregroundStyle(.black)
                 Spacer()
-                
                 // 🔥 修改后的大按钮
                 Button(action: onConfigCommission) {
                     HStack(spacing: 4) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 14))
-                        Text("律所案件抽成：\(Int(commissionRate * 100))%")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                        Image(systemName: "gearshape.fill").font(.system(size: 14))
+                        Text("律所案件抽成：\(Int(commissionRate * 100))%").font(.system(size: 14, weight: .medium, design: .rounded))
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.8))
-                    .clipShape(Capsule())
+                    .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(Color.black.opacity(0.8)).clipShape(Capsule())
                 }
             }
-            
             VStack(spacing: 12) {
-                ProjectStatCard(
-                    title: "当前预计创收总额",
-                    value: "¥\(Int(totalCap).formatted())",
-                    icon: "chart.bar.fill",
-                    color: .black,
-                    isFullWidth: true,
-                    trailingText: "进行中案件: \(count)"
-                )
-                
+                ProjectStatCard(title: "当前预计创收总额", value: "¥\(Int(totalCap).formatted())", icon: "chart.bar.fill", color: .black, isFullWidth: true, trailingText: "进行中案件: \(count)")
                 HStack(spacing: 12) {
-                    ProjectStatCard(
-                        title: "已收律师费",
-                        value: "¥\(Int(totalIncome).formatted())",
-                        icon: "checkmark.circle.fill",
-                        color: .red,
-                        isFullWidth: false
-                    )
-                    
-                    ProjectStatCard(
-                        title: "待收尾款",
-                        value: "¥\(Int(totalPending).formatted())",
-                        icon: "clock.arrow.circlepath",
-                        color: Color(hex: "1B4D3E"), // 深绿
-                        isFullWidth: false
-                    )
+                    ProjectStatCard(title: "已收律师费", value: "¥\(Int(totalIncome).formatted())", icon: "checkmark.circle.fill", color: .red, isFullWidth: false)
+                    ProjectStatCard(title: "待收尾款", value: "¥\(Int(totalPending).formatted())", icon: "clock.arrow.circlepath", color: Color(hex: "1B4D3E"), isFullWidth: false)
                 }
             }
-        }
-        .padding(20)
-        .background(Color.white)
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
+        }.padding(20).background(Color.white).cornerRadius(16).shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
     }
 }
 
 private struct ProjectStatCard: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-    var isFullWidth: Bool
-    var trailingText: String? = nil
-    
+    let title: String; let value: String; let icon: String; let color: Color; var isFullWidth: Bool; var trailingText: String? = nil
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: icon)
-                        .font(.caption2)
-                        .padding(5)
-                        .background(isFullWidth ? .white.opacity(0.2) : color.opacity(0.1))
-                        .clipShape(Circle())
-                        .foregroundStyle(isFullWidth ? .white : color)
-                    
-                    Text(title)
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(isFullWidth ? .white.opacity(0.9) : .secondary)
+                    Image(systemName: icon).font(.caption2).padding(5).background(isFullWidth ? .white.opacity(0.2) : color.opacity(0.1)).clipShape(Circle()).foregroundStyle(isFullWidth ? .white : color)
+                    Text(title).font(.caption).fontWeight(.medium).foregroundStyle(isFullWidth ? .white.opacity(0.9) : .secondary)
                 }
-                
-                Text(value)
-                    .font(isFullWidth ? .title3 : .headline)
-                    .fontWeight(.bold)
-                    .foregroundStyle(isFullWidth ? .white : color)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
+                Text(value).font(isFullWidth ? .title3 : .headline).fontWeight(.bold).foregroundStyle(isFullWidth ? .white : color).minimumScaleFactor(0.5).lineLimit(1)
             }
-            
             Spacer()
-            
-            if let text = trailingText {
-                Text(text)
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundStyle(isFullWidth ? .white.opacity(0.8) : .secondary)
-            }
+            if let text = trailingText { Text(text).font(.caption).fontWeight(.medium).foregroundStyle(isFullWidth ? .white.opacity(0.8) : .secondary) }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isFullWidth ? color : color.opacity(0.03))
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isFullWidth ? Color.clear : Color.gray.opacity(0.1), lineWidth: 1)
-        )
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(isFullWidth ? color : color.opacity(0.03)).cornerRadius(12).overlay(RoundedRectangle(cornerRadius: 12).stroke(isFullWidth ? Color.clear : Color.gray.opacity(0.1), lineWidth: 1))
     }
 }
