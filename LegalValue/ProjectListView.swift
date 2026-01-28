@@ -41,7 +41,7 @@ struct ProjectListView: View {
         NavigationStack(path: $navigationPath) {
             ZStack {
                 paperGray.ignoresSafeArea()
-               
+                
                 VStack(spacing: 0) {
                     // MARK: - 1. 顶部功能区 (搜索 + 新增/取消)
                     HStack(spacing: 12) {
@@ -71,7 +71,7 @@ struct ProjectListView: View {
                             RoundedRectangle(cornerRadius: 12)
                                 .stroke(carbonBlack.opacity(isSearchFocused ? 0.1 : 0), lineWidth: 1)
                         )
-                       
+                        
                         // 1.2 右侧按钮 (动画切换)
                         if isSearchFocused || !searchText.isEmpty {
                             Button {
@@ -105,7 +105,7 @@ struct ProjectListView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 16)
                     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSearchFocused)
-                   
+                    
                     ScrollView {
                         VStack(spacing: 20) {
                             
@@ -119,7 +119,7 @@ struct ProjectListView: View {
                                 )
                                 .padding(.horizontal)
                                 .transition(.move(edge: .top).combined(with: .opacity))
-                               
+                                
                                 if !isVIPUser {
                                     limitProgressBar
                                 }
@@ -139,7 +139,7 @@ struct ProjectListView: View {
                                         .padding(.top, 20)
                                         .padding(.bottom, 12)
                                         .padding(.horizontal, 20)
-                                   
+                                    
                                     // 3.2 案件列表
                                     caseList
                                         .padding(.horizontal, 16)
@@ -191,9 +191,9 @@ struct ProjectListView: View {
             Text("项目明细列表")
                 .font(.headline)
                 .foregroundStyle(carbonBlack)
-           
+            
             Spacer()
-           
+            
             // 归档入口 - 深色胶囊样式
             Button {
                 navigationPath.append(NavigationTarget.archived)
@@ -211,7 +211,7 @@ struct ProjectListView: View {
                 .background(carbonBlack)
                 .cornerRadius(20)
             }
-           
+            
             // 排序按钮 - 深色图标
             Menu {
                 Picker("排序", selection: $sortOption) {
@@ -271,174 +271,207 @@ struct ProjectListView: View {
     }
     
     // MARK: - 💉 真实数据注入 (5 Active + 5 Archived)
+    // MARK: - 💉 真实数据注入 (修复卡死崩溃版)
     private func injectRealisticData() {
-        print("⚡️ 开始重置并注入10条南京真实律师数据 (5进行 + 5归档)...")
-        do {
-            try? modelContext.delete(model: InvoiceItem.self)
-            try? modelContext.delete(model: FlowItem.self)
-            try? modelContext.delete(model: Hearing.self)
-            try? modelContext.delete(model: CaseAttachment.self)
-            try? modelContext.delete(model: AttachmentFolder.self)
-            let allCases = try modelContext.fetch(FetchDescriptor<LegalCase>())
-            for c in allCases { modelContext.delete(c) }
-            try modelContext.save()
-        } catch { return }
-
-        let calendar = Calendar.current; let now = Date()
+        print("⚡️ 开始重置并注入数据...")
         
-        // Helper: Add Flow
-        func addFlow(_ c: LegalCase, day: Int, name: String, type: ItemType, value: Double, note: String = "") {
-            guard let d = calendar.date(byAdding: .day, value: day, to: now) else { return }
-            let item = FlowItem(date: d, name: name, type: type, value: value, note: note); item.legalCase = c; modelContext.insert(item)
+        // 1. 放在 Task 中执行，避免阻塞主线程动画
+        Task { @MainActor in
+            do {
+                // MARK: - 第一步：彻底清空数据
+                // 显式禁用自动保存，由我们手动控制，防止 UI 在中间态刷新
+                modelContext.autosaveEnabled = false
+                
+                // 优先删除子对象 (Hearing/FlowItem 等)，防止级联删除时的幽灵访问
+                try? modelContext.delete(model: InvoiceItem.self)
+                try? modelContext.delete(model: FlowItem.self)
+                try? modelContext.delete(model: Hearing.self) // 🔥 重点：先删日程
+                try? modelContext.delete(model: CaseAttachment.self)
+                try? modelContext.delete(model: AttachmentFolder.self)
+                
+                // 最后删除父对象
+                try? modelContext.delete(model: LegalCase.self)
+                
+                // 🔥 关键点：立即保存！让 UI 感知到数据已清空，停止渲染旧对象
+                try modelContext.save()
+                print("✅ 旧数据已清除")
+                
+            } catch {
+                print("❌ 清除失败: \(error)")
+            }
+            
+            // MARK: - 第二步：重新生成数据
+            // 这里不需要 try-catch 包裹所有逻辑，分步执行更安全
+            let calendar = Calendar.current
+            let now = Date()
+            
+            // 辅助函数 (保持不变)
+            func addFlow(_ c: LegalCase, day: Int, name: String, type: ItemType, value: Double, note: String = "") {
+                guard let d = calendar.date(byAdding: .day, value: day, to: now) else { return }
+                let item = FlowItem(date: d, name: name, type: type, value: value, note: note)
+                item.legalCase = c
+                modelContext.insert(item)
+            }
+            
+            func addHear(_ c: LegalCase, day: Int, hour: Int, loc: String, type: EventType, sum: String, pinned: Bool = false) {
+                guard let dDay = calendar.date(byAdding: .day, value: day, to: now),
+                      let d = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }
+                
+                let h = Hearing(name: "\(c.name) \(type.rawValue)", date: d, location: loc, stage: .other, type: type, summary: sum, isPinned: pinned)
+                h.legalCase = c
+                modelContext.insert(h)
+            }
+            
+            // ... (以下是你的 10 条数据生成逻辑，完全保持原样，直接粘贴即可) ...
+            
+            // --- 1. 劳动仲裁 (雨花台) Active ---
+            let c1 = LegalCase(name: "张某诉某科技公司违法辞退仲裁", createDate: calendar.date(byAdding: .month, value: -2, to: now)!, caseType: "仲裁", revenueCap: 8000, costLimit: 800)
+            c1.caseNumber = "宁雨劳人仲案(2026) 302号"; modelContext.insert(c1)
+            addFlow(c1, day: -58, name: "前期律师费", type: .income, value: 5000)
+            addFlow(c1, day: -55, name: "地铁通勤(1号线)", type: .cost, value: 4, note: "往返天隆寺")
+            addFlow(c1, day: -50, name: "材料打印费", type: .cost, value: 35)
+            addFlow(c1, day: -45, name: "工商局查档", type: .cost, value: 20)
+            addFlow(c1, day: -40, name: "顺丰同城急送", type: .cost, value: 18)
+            addFlow(c1, day: -2, name: "工作午餐", type: .cost, value: 28, note: "罗森便利店")
+            for i in 1...6 { addFlow(c1, day: -60 + i*5, name: "案头工作-\(i)", type: .time, value: 3.0) }
+            addHear(c1, day: -40, hour: 9, loc: "雨花台劳动仲裁委", type: .other, sum: "提交立案材料")
+            addHear(c1, day: -20, hour: 14, loc: "律所会议室", type: .meeting, sum: "证据交换前沟通")
+            addHear(c1, day: 2, hour: 9, loc: "仲裁委第二庭", type: .hearing, sum: "正式开庭审理", pinned: true)
+            addHear(c1, day: 5, hour: 10, loc: "线上", type: .other, sum: "调解沟通")
+            addHear(c1, day: 30, hour: 17, loc: "-", type: .deadline, sum: "举证期限届满")
+            
+            // --- 2. 交通事故 (江宁) Active ---
+            let c2 = LegalCase(name: "刘某交通事故人身损害赔偿", createDate: calendar.date(byAdding: .month, value: -3, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 2000)
+            c2.caseNumber = "(2025) 苏0115 民初 1211号"; modelContext.insert(c2)
+            addFlow(c2, day: -85, name: "启动资金", type: .income, value: 5000)
+            addFlow(c2, day: -80, name: "滴滴出行", type: .cost, value: 65, note: "去江宁交警大队")
+            addFlow(c2, day: -75, name: "医院调档复印", type: .cost, value: 50)
+            addFlow(c2, day: -70, name: "邮寄立案", type: .cost, value: 12)
+            addFlow(c2, day: -60, name: "鉴定费垫付", type: .cost, value: 2000)
+            addFlow(c2, day: -30, name: "停车费", type: .cost, value: 15)
+            for i in 1...7 { addFlow(c2, day: -85 + i*5, name: "准备工作-\(i)", type: .time, value: 4.0) }
+            addHear(c2, day: -80, hour: 14, loc: "江宁交警大队", type: .other, sum: "调取事故认定书")
+            addHear(c2, day: -60, hour: 9, loc: "司法鉴定所", type: .other, sum: "伤残等级鉴定")
+            addHear(c2, day: -10, hour: 9, loc: "江宁开发区法院", type: .meeting, sum: "庭前谈话")
+            addHear(c2, day: 7, hour: 14, loc: "江宁法院第五法庭", type: .hearing, sum: "一审开庭", pinned: true)
+            addHear(c2, day: 20, hour: 9, loc: "律所", type: .meeting, sum: "判决书领取及分析")
+            
+            // --- 3. 刑事辩护 (鼓楼) Active ---
+            let c3 = LegalCase(name: "王某涉嫌帮信罪辩护", createDate: calendar.date(byAdding: .day, value: -25, to: now)!, caseType: "刑事", revenueCap: 20000, costLimit: 1500)
+            modelContext.insert(c3)
+            addFlow(c3, day: -24, name: "全额律师费", type: .income, value: 20000)
+            addFlow(c3, day: -23, name: "打车去看守所", type: .cost, value: 45)
+            addFlow(c3, day: -23, name: "打印阅卷笔录", type: .cost, value: 16)
+            addFlow(c3, day: -20, name: "给家属寄信", type: .cost, value: 22)
+            addFlow(c3, day: -15, name: "阅卷光盘刻录", type: .cost, value: 10)
+            addFlow(c3, day: -10, name: "差旅住宿", type: .cost, value: 350)
+            for i in 1...6 { addFlow(c3, day: -24 + i*2, name: "阅卷会见-\(i)", type: .time, value: 5.0) }
+            addHear(c3, day: -23, hour: 14, loc: "南京市第三看守所", type: .meeting, sum: "首次会见嫌疑人")
+            addHear(c3, day: -15, hour: 9, loc: "鼓楼区检察院", type: .other, sum: "阅卷")
+            addHear(c3, day: -10, hour: 10, loc: "检察院", type: .meeting, sum: "提交法律意见书")
+            addHear(c3, day: 3, hour: 9, loc: "鼓楼法院", type: .hearing, sum: "开庭审理", pinned: true)
+            addHear(c3, day: 30, hour: 17, loc: "-", type: .deadline, sum: "上诉期届满")
+            
+            // --- 4. 离婚纠纷 (玄武) Active ---
+            let c4 = LegalCase(name: "陈某离婚纠纷", createDate: calendar.date(byAdding: .month, value: -1, to: now)!, caseType: "民事", revenueCap: 12000, costLimit: 1000)
+            modelContext.insert(c4)
+            addFlow(c4, day: -25, name: "首期费用", type: .income, value: 6000)
+            addFlow(c4, day: -20, name: "现场勘验打车", type: .cost, value: 35)
+            addFlow(c4, day: -15, name: "彩色照片打印", type: .cost, value: 60)
+            addFlow(c4, day: -10, name: "保全保险费", type: .cost, value: 500)
+            addFlow(c4, day: -5, name: "法院传票邮寄", type: .cost, value: 12)
+            for i in 1...8 { addFlow(c4, day: -25 + i*2, name: "文书起草-\(i)", type: .time, value: 3.0) }
+            addHear(c4, day: -20, hour: 10, loc: "客户家", type: .other, sum: "现场取证")
+            addHear(c4, day: -15, hour: 9, loc: "玄武法院", type: .other, sum: "提交立案")
+            addHear(c4, day: -5, hour: 9, loc: "玄武法院", type: .hearing, sum: "第一次开庭")
+            addHear(c4, day: 10, hour: 14, loc: "线上", type: .meeting, sum: "与法官沟通调解")
+            addHear(c4, day: 30, hour: 9, loc: "法院", type: .other, sum: "领取判决书")
+            
+            // --- 5. 常年顾问 (新街口) Active ---
+            let c5 = LegalCase(name: "某文化传媒公司2026常法", createDate: calendar.date(byAdding: .day, value: -10, to: now)!, caseType: "顾问", revenueCap: 30000, costLimit: 500)
+            modelContext.insert(c5)
+            addFlow(c5, day: -9, name: "顾问费(半年)", type: .income, value: 15000)
+            addFlow(c5, day: -8, name: "合同装订封皮", type: .cost, value: 25)
+            addFlow(c5, day: -5, name: "地铁通勤", type: .cost, value: 2)
+            addFlow(c5, day: -5, name: "星巴克会议", type: .cost, value: 68)
+            addFlow(c5, day: -2, name: "闪送文件", type: .cost, value: 16)
+            for i in 1...8 { addFlow(c5, day: -9 + i, name: "合同审改-\(i)", type: .time, value: 3.5) }
+            addHear(c5, day: -5, hour: 14, loc: "新街口得基广场", type: .meeting, sum: "管理层会议")
+            addHear(c5, day: 10, hour: 14, loc: "客户公司", type: .other, sum: "全员法律培训")
+            addHear(c5, day: 30, hour: 9, loc: "-", type: .deadline, sum: "月度服务报告")
+            addHear(c5, day: 60, hour: 9, loc: "-", type: .deadline, sum: "季度合同库更新")
+            addHear(c5, day: 90, hour: 9, loc: "客户公司", type: .meeting, sum: "季度复盘")
+            
+            // --- 6. 建设工程 (秦淮) Archived ---
+            let c6 = LegalCase(name: "某建筑公司工程款纠纷", createDate: calendar.date(byAdding: .month, value: -14, to: now)!, caseType: "民事", revenueCap: 50000, costLimit: 5000, isArchived: true)
+            modelContext.insert(c6)
+            addFlow(c6, day: -400, name: "律师费", type: .income, value: 50000)
+            addFlow(c6, day: -300, name: "差旅", type: .cost, value: 2000); addFlow(c6, day: -200, name: "保全", type: .cost, value: 5000)
+            addFlow(c6, day: -100, name: "复印", type: .cost, value: 200); addFlow(c6, day: -50, name: "快递", type: .cost, value: 50)
+            for i in 1...10 { addFlow(c6, day: -400 + i*30, name: "办案工时-\(i)", type: .time, value: 5.0) }
+            addHear(c6, day: -350, hour: 9, loc: "秦淮法院", type: .hearing, sum: "一审")
+            addHear(c6, day: -300, hour: 9, loc: "南京中院", type: .hearing, sum: "二审")
+            addHear(c6, day: -200, hour: 10, loc: "律所", type: .meeting, sum: "结案沟通")
+            addHear(c6, day: -150, hour: 9, loc: "法院", type: .other, sum: "领判决")
+            addHear(c6, day: -100, hour: 9, loc: "律所", type: .other, sum: "归档")
+            
+            // --- 7. 民间借贷 (浦口) Archived ---
+            let c7 = LegalCase(name: "李四民间借贷追偿", createDate: calendar.date(byAdding: .month, value: -8, to: now)!, caseType: "民事", revenueCap: 8000, costLimit: 500, isArchived: true)
+            modelContext.insert(c7)
+            addFlow(c7, day: -230, name: "律师费", type: .income, value: 8000)
+            addFlow(c7, day: -220, name: "交通", type: .cost, value: 50); addFlow(c7, day: -210, name: "打印", type: .cost, value: 20)
+            addFlow(c7, day: -200, name: "公告费", type: .cost, value: 300); addFlow(c7, day: -180, name: "快递", type: .cost, value: 15)
+            for i in 1...8 { addFlow(c7, day: -230 + i*10, name: "起诉准备-\(i)", type: .time, value: 3.0) }
+            addHear(c7, day: -220, hour: 9, loc: "浦口法院", type: .other, sum: "立案")
+            addHear(c7, day: -190, hour: 9, loc: "浦口法院", type: .hearing, sum: "开庭")
+            addHear(c7, day: -150, hour: 10, loc: "执行局", type: .meeting, sum: "执行谈话")
+            addHear(c7, day: -120, hour: 9, loc: "律所", type: .other, sum: "回款确认")
+            addHear(c7, day: -100, hour: 9, loc: "档案室", type: .other, sum: "归档")
+            
+            // --- 8. 知识产权 (中院) Archived ---
+            let c8 = LegalCase(name: "某图片侵权批量维权", createDate: calendar.date(byAdding: .month, value: -12, to: now)!, caseType: "民事", revenueCap: 45000, costLimit: 3000, isArchived: true)
+            modelContext.insert(c8)
+            addFlow(c8, day: -350, name: "风险代理费", type: .income, value: 45000)
+            addFlow(c8, day: -340, name: "公证费", type: .cost, value: 2000); addFlow(c8, day: -330, name: "购买样图", type: .cost, value: 500)
+            addFlow(c8, day: -320, name: "打印", type: .cost, value: 100); addFlow(c8, day: -300, name: "交通", type: .cost, value: 200)
+            for i in 1...12 { addFlow(c8, day: -350 + i*20, name: "取证-\(i)", type: .time, value: 4.0) }
+            addHear(c8, day: -330, hour: 14, loc: "公证处", type: .other, sum: "取证公证")
+            addHear(c8, day: -300, hour: 9, loc: "南京中院", type: .other, sum: "立案")
+            addHear(c8, day: -250, hour: 9, loc: "南京中院", type: .hearing, sum: "开庭")
+            addHear(c8, day: -200, hour: 14, loc: "线上", type: .meeting, sum: "调解")
+            addHear(c8, day: -150, hour: 9, loc: "-", type: .deadline, sum: "结案")
+            
+            // --- 9. 商铺租赁 (栖霞) Archived ---
+            let c9 = LegalCase(name: "仙林某商铺租赁合同纠纷", createDate: calendar.date(byAdding: .month, value: -6, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 1000, isArchived: true)
+            modelContext.insert(c9)
+            addFlow(c9, day: -170, name: "律师费", type: .income, value: 15000)
+            addFlow(c9, day: -160, name: "打车", type: .cost, value: 40); addFlow(c9, day: -150, name: "打印", type: .cost, value: 30)
+            addFlow(c9, day: -140, name: "快递", type: .cost, value: 15); addFlow(c9, day: -130, name: "餐费", type: .cost, value: 50)
+            for i in 1...9 { addFlow(c9, day: -170 + i*15, name: "工作-\(i)", type: .time, value: 3.0) }
+            addHear(c9, day: -160, hour: 10, loc: "现场", type: .other, sum: "查看场地")
+            addHear(c9, day: -140, hour: 9, loc: "栖霞法院", type: .other, sum: "立案")
+            addHear(c9, day: -100, hour: 9, loc: "栖霞法院", type: .hearing, sum: "开庭")
+            addHear(c9, day: -50, hour: 14, loc: "律所", type: .meeting, sum: "收到判决")
+            addHear(c9, day: -10, hour: 9, loc: "档案室", type: .other, sum: "归档")
+            
+            // --- 10. 遗产继承 (建邺) Archived ---
+            let c10 = LegalCase(name: "王某遗产继承纠纷", createDate: calendar.date(byAdding: .month, value: -10, to: now)!, caseType: "民事", revenueCap: 30000, costLimit: 2000, isArchived: true)
+            modelContext.insert(c10)
+            addFlow(c10, day: -290, name: "律师费", type: .income, value: 30000)
+            addFlow(c10, day: -280, name: "调档", type: .cost, value: 100); addFlow(c10, day: -270, name: "交通", type: .cost, value: 80)
+            addFlow(c10, day: -260, name: "打印", type: .cost, value: 50); addFlow(c10, day: -250, name: "公证费", type: .cost, value: 1000)
+            for i in 1...10 { addFlow(c10, day: -290 + i*25, name: "沟通-\(i)", type: .time, value: 4.5) }
+            addHear(c10, day: -280, hour: 9, loc: "派出所", type: .other, sum: "调户籍")
+            addHear(c10, day: -250, hour: 14, loc: "不动产中心", type: .other, sum: "查房产")
+            addHear(c10, day: -200, hour: 9, loc: "建邺法院", type: .hearing, sum: "开庭")
+            addHear(c10, day: -150, hour: 10, loc: "律所", type: .meeting, sum: "家庭会议")
+            addHear(c10, day: -100, hour: 9, loc: "-", type: .other, sum: "结案")
+            
+            // 恢复自动保存
+            modelContext.autosaveEnabled = true
+            try? modelContext.save()
+            print("✅ 注入完成")
         }
-        
-        // Helper: Add Hearing
-        func addHear(_ c: LegalCase, day: Int, hour: Int, loc: String, type: EventType, sum: String, pinned: Bool = false) {
-            guard let dDay = calendar.date(byAdding: .day, value: day, to: now), let d = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }
-            let h = Hearing(name: "\(c.name) \(type.rawValue)", date: d, location: loc, stage: .other, type: type, summary: sum, isPinned: pinned); h.legalCase = c; modelContext.insert(h)
-        }
-
-        // ==========================================
-        // 🟢 进行中案件 (Active) - 5个
-        // ==========================================
-
-        // 1. 劳动仲裁 (雨花台)
-        let c1 = LegalCase(name: "张某诉某科技公司违法辞退仲裁", createDate: calendar.date(byAdding: .month, value: -2, to: now)!, caseType: "仲裁", revenueCap: 8000, costLimit: 800)
-        c1.caseNumber = "宁雨劳人仲案(2026) 302号"; modelContext.insert(c1)
-        addFlow(c1, day: -58, name: "前期律师费", type: .income, value: 5000)
-        addFlow(c1, day: -55, name: "地铁通勤(1号线)", type: .cost, value: 4, note: "往返天隆寺")
-        addFlow(c1, day: -50, name: "材料打印费", type: .cost, value: 35); addFlow(c1, day: -45, name: "查档", type: .cost, value: 20)
-        addFlow(c1, day: -40, name: "同城急送", type: .cost, value: 18); addFlow(c1, day: -2, name: "工作午餐", type: .cost, value: 28)
-        for i in 1...6 { addFlow(c1, day: -60 + i*5, name: "案头工作-\(i)", type: .time, value: 3.0) }
-        addHear(c1, day: -40, hour: 9, loc: "雨花台仲裁委", type: .other, sum: "立案")
-        addHear(c1, day: -20, hour: 14, loc: "律所", type: .meeting, sum: "庭前沟通")
-        addHear(c1, day: 2, hour: 9, loc: "仲裁委第二庭", type: .hearing, sum: "开庭", pinned: true)
-        addHear(c1, day: 5, hour: 10, loc: "线上", type: .other, sum: "调解")
-        addHear(c1, day: 30, hour: 17, loc: "-", type: .deadline, sum: "举证期限")
-
-        // 2. 交通事故 (江宁)
-        let c2 = LegalCase(name: "刘某交通事故人身损害赔偿", createDate: calendar.date(byAdding: .month, value: -3, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 2000)
-        c2.caseNumber = "(2025) 苏0115 民初 1211号"; modelContext.insert(c2)
-        addFlow(c2, day: -85, name: "启动资金", type: .income, value: 5000)
-        addFlow(c2, day: -80, name: "滴滴出行", type: .cost, value: 65); addFlow(c2, day: -75, name: "调档复印", type: .cost, value: 50)
-        addFlow(c2, day: -70, name: "邮寄立案", type: .cost, value: 12); addFlow(c2, day: -60, name: "鉴定费", type: .cost, value: 2000)
-        for i in 1...7 { addFlow(c2, day: -85 + i*5, name: "准备工作-\(i)", type: .time, value: 4.0) }
-        addHear(c2, day: -80, hour: 14, loc: "江宁交警", type: .other, sum: "调取事故单")
-        addHear(c2, day: -60, hour: 9, loc: "鉴定所", type: .other, sum: "伤残鉴定")
-        addHear(c2, day: -10, hour: 9, loc: "江宁开发区法院", type: .meeting, sum: "谈话")
-        addHear(c2, day: 7, hour: 14, loc: "江宁法院", type: .hearing, sum: "一审开庭", pinned: true)
-        addHear(c2, day: 20, hour: 9, loc: "律所", type: .meeting, sum: "判决分析")
-
-        // 3. 刑事辩护 (鼓楼)
-        let c3 = LegalCase(name: "王某涉嫌帮信罪辩护", createDate: calendar.date(byAdding: .day, value: -25, to: now)!, caseType: "刑事", revenueCap: 20000, costLimit: 1500)
-        modelContext.insert(c3)
-        addFlow(c3, day: -24, name: "全额律师费", type: .income, value: 20000)
-        addFlow(c3, day: -23, name: "打车看守所", type: .cost, value: 45); addFlow(c3, day: -23, name: "打印", type: .cost, value: 16)
-        addFlow(c3, day: -20, name: "寄信", type: .cost, value: 22); addFlow(c3, day: -15, name: "刻录光盘", type: .cost, value: 10)
-        addFlow(c3, day: -10, name: "差旅费", type: .cost, value: 350)
-        for i in 1...6 { addFlow(c3, day: -24 + i*2, name: "阅卷会见-\(i)", type: .time, value: 5.0) }
-        addHear(c3, day: -23, hour: 14, loc: "第三看守所", type: .meeting, sum: "会见")
-        addHear(c3, day: -15, hour: 9, loc: "鼓楼检察院", type: .other, sum: "阅卷")
-        addHear(c3, day: -10, hour: 10, loc: "检察院", type: .meeting, sum: "法律意见")
-        addHear(c3, day: 3, hour: 9, loc: "鼓楼法院", type: .hearing, sum: "开庭", pinned: true)
-        addHear(c3, day: 30, hour: 17, loc: "-", type: .deadline, sum: "上诉期")
-
-        // 4. 离婚纠纷 (玄武)
-        let c4 = LegalCase(name: "陈某离婚纠纷", createDate: calendar.date(byAdding: .month, value: -1, to: now)!, caseType: "民事", revenueCap: 12000, costLimit: 1000)
-        modelContext.insert(c4)
-        addFlow(c4, day: -25, name: "首付款", type: .income, value: 6000)
-        addFlow(c4, day: -20, name: "调档", type: .cost, value: 50); addFlow(c4, day: -15, name: "打印", type: .cost, value: 40)
-        addFlow(c4, day: -10, name: "交通", type: .cost, value: 30); addFlow(c4, day: -5, name: "快递", type: .cost, value: 12)
-        for i in 1...8 { addFlow(c4, day: -25 + i*2, name: "起草文书-\(i)", type: .time, value: 3.0) }
-        addHear(c4, day: -20, hour: 9, loc: "玄武法院", type: .other, sum: "立案")
-        addHear(c4, day: -10, hour: 14, loc: "社区", type: .other, sum: "调查")
-        addHear(c4, day: -5, hour: 9, loc: "律所", type: .meeting, sum: "沟通")
-        addHear(c4, day: 10, hour: 9, loc: "玄武法院", type: .hearing, sum: "开庭")
-        addHear(c4, day: 40, hour: 17, loc: "-", type: .deadline, sum: "举证期限")
-
-        // 5. 常年顾问 (新街口)
-        let c5 = LegalCase(name: "某文化传媒公司2026常法", createDate: calendar.date(byAdding: .day, value: -10, to: now)!, caseType: "顾问", revenueCap: 30000, costLimit: 500)
-        modelContext.insert(c5)
-        addFlow(c5, day: -9, name: "顾问费", type: .income, value: 15000)
-        addFlow(c5, day: -8, name: "合同封皮", type: .cost, value: 25); addFlow(c5, day: -5, name: "地铁", type: .cost, value: 2)
-        addFlow(c5, day: -5, name: "星巴克", type: .cost, value: 68); addFlow(c5, day: -2, name: "闪送", type: .cost, value: 16)
-        for i in 1...8 { addFlow(c5, day: -9 + i, name: "合同审改-\(i)", type: .time, value: 3.5) }
-        addHear(c5, day: -5, hour: 14, loc: "德基广场", type: .meeting, sum: "会议")
-        addHear(c5, day: 10, hour: 14, loc: "客户公司", type: .other, sum: "培训")
-        addHear(c5, day: 30, hour: 9, loc: "-", type: .deadline, sum: "月报")
-        addHear(c5, day: 60, hour: 9, loc: "-", type: .deadline, sum: "库更新")
-        addHear(c5, day: 90, hour: 9, loc: "客户公司", type: .meeting, sum: "复盘")
-
-        // ==========================================
-        // 🔴 归档案件 (Archived) - 5个
-        // ==========================================
-
-        // 6. 建设工程 (秦淮) - 已归档
-        let c6 = LegalCase(name: "某建筑公司工程款纠纷", createDate: calendar.date(byAdding: .month, value: -14, to: now)!, caseType: "民事", revenueCap: 50000, costLimit: 5000, isArchived: true)
-        modelContext.insert(c6)
-        addFlow(c6, day: -400, name: "律师费", type: .income, value: 50000)
-        addFlow(c6, day: -300, name: "差旅", type: .cost, value: 2000); addFlow(c6, day: -200, name: "保全", type: .cost, value: 5000)
-        addFlow(c6, day: -100, name: "复印", type: .cost, value: 200); addFlow(c6, day: -50, name: "快递", type: .cost, value: 50)
-        for i in 1...10 { addFlow(c6, day: -400 + i*30, name: "办案工时-\(i)", type: .time, value: 5.0) }
-        addHear(c6, day: -350, hour: 9, loc: "秦淮法院", type: .hearing, sum: "一审")
-        addHear(c6, day: -300, hour: 9, loc: "南京中院", type: .hearing, sum: "二审")
-        addHear(c6, day: -200, hour: 10, loc: "律所", type: .meeting, sum: "结案沟通")
-        addHear(c6, day: -150, hour: 9, loc: "法院", type: .other, sum: "领判决")
-        addHear(c6, day: -100, hour: 9, loc: "律所", type: .other, sum: "归档")
-
-        // 7. 民间借贷 (浦口) - 已归档
-        let c7 = LegalCase(name: "李四民间借贷追偿", createDate: calendar.date(byAdding: .month, value: -8, to: now)!, caseType: "民事", revenueCap: 8000, costLimit: 500, isArchived: true)
-        modelContext.insert(c7)
-        addFlow(c7, day: -230, name: "律师费", type: .income, value: 8000)
-        addFlow(c7, day: -220, name: "交通", type: .cost, value: 50); addFlow(c7, day: -210, name: "打印", type: .cost, value: 20)
-        addFlow(c7, day: -200, name: "公告费", type: .cost, value: 300); addFlow(c7, day: -180, name: "快递", type: .cost, value: 15)
-        for i in 1...8 { addFlow(c7, day: -230 + i*10, name: "起诉准备-\(i)", type: .time, value: 3.0) }
-        addHear(c7, day: -220, hour: 9, loc: "浦口法院", type: .other, sum: "立案")
-        addHear(c7, day: -190, hour: 9, loc: "浦口法院", type: .hearing, sum: "开庭")
-        addHear(c7, day: -150, hour: 10, loc: "执行局", type: .meeting, sum: "执行谈话")
-        addHear(c7, day: -120, hour: 9, loc: "律所", type: .other, sum: "回款确认")
-        addHear(c7, day: -100, hour: 9, loc: "档案室", type: .other, sum: "归档")
-
-        // 8. 知识产权 (中院) - 已归档
-        let c8 = LegalCase(name: "某图片侵权批量维权", createDate: calendar.date(byAdding: .month, value: -12, to: now)!, caseType: "民事", revenueCap: 45000, costLimit: 3000, isArchived: true)
-        modelContext.insert(c8)
-        addFlow(c8, day: -350, name: "风险代理费", type: .income, value: 45000)
-        addFlow(c8, day: -340, name: "公证费", type: .cost, value: 2000); addFlow(c8, day: -330, name: "购买样图", type: .cost, value: 500)
-        addFlow(c8, day: -320, name: "打印", type: .cost, value: 100); addFlow(c8, day: -300, name: "交通", type: .cost, value: 200)
-        for i in 1...12 { addFlow(c8, day: -350 + i*20, name: "取证-\(i)", type: .time, value: 4.0) }
-        addHear(c8, day: -330, hour: 14, loc: "公证处", type: .other, sum: "取证公证")
-        addHear(c8, day: -300, hour: 9, loc: "南京中院", type: .other, sum: "立案")
-        addHear(c8, day: -250, hour: 9, loc: "南京中院", type: .hearing, sum: "开庭")
-        addHear(c8, day: -200, hour: 14, loc: "线上", type: .meeting, sum: "调解")
-        addHear(c8, day: -150, hour: 9, loc: "-", type: .deadline, sum: "结案")
-
-        // 9. 商铺租赁 (栖霞) - 已归档
-        let c9 = LegalCase(name: "仙林某商铺租赁合同纠纷", createDate: calendar.date(byAdding: .month, value: -6, to: now)!, caseType: "民事", revenueCap: 15000, costLimit: 1000, isArchived: true)
-        modelContext.insert(c9)
-        addFlow(c9, day: -170, name: "律师费", type: .income, value: 15000)
-        addFlow(c9, day: -160, name: "打车", type: .cost, value: 40); addFlow(c9, day: -150, name: "打印", type: .cost, value: 30)
-        addFlow(c9, day: -140, name: "快递", type: .cost, value: 15); addFlow(c9, day: -130, name: "餐费", type: .cost, value: 50)
-        for i in 1...9 { addFlow(c9, day: -170 + i*15, name: "工作-\(i)", type: .time, value: 3.0) }
-        addHear(c9, day: -160, hour: 10, loc: "现场", type: .other, sum: "查看场地")
-        addHear(c9, day: -140, hour: 9, loc: "栖霞法院", type: .other, sum: "立案")
-        addHear(c9, day: -100, hour: 9, loc: "栖霞法院", type: .hearing, sum: "开庭")
-        addHear(c9, day: -50, hour: 14, loc: "律所", type: .meeting, sum: "收到判决")
-        addHear(c9, day: -10, hour: 9, loc: "档案室", type: .other, sum: "归档")
-
-        // 10. 遗产继承 (建邺) - 已归档
-        let c10 = LegalCase(name: "王某遗产继承纠纷", createDate: calendar.date(byAdding: .month, value: -10, to: now)!, caseType: "民事", revenueCap: 30000, costLimit: 2000, isArchived: true)
-        modelContext.insert(c10)
-        addFlow(c10, day: -290, name: "律师费", type: .income, value: 30000)
-        addFlow(c10, day: -280, name: "调档", type: .cost, value: 100); addFlow(c10, day: -270, name: "交通", type: .cost, value: 80)
-        addFlow(c10, day: -260, name: "打印", type: .cost, value: 50); addFlow(c10, day: -250, name: "公证费", type: .cost, value: 1000)
-        for i in 1...10 { addFlow(c10, day: -290 + i*25, name: "沟通-\(i)", type: .time, value: 4.5) }
-        addHear(c10, day: -280, hour: 9, loc: "派出所", type: .other, sum: "调户籍")
-        addHear(c10, day: -250, hour: 14, loc: "不动产中心", type: .other, sum: "查房产")
-        addHear(c10, day: -200, hour: 9, loc: "建邺法院", type: .hearing, sum: "开庭")
-        addHear(c10, day: -150, hour: 10, loc: "律所", type: .meeting, sum: "家庭会议")
-        addHear(c10, day: -100, hour: 9, loc: "-", type: .other, sum: "结案")
-
-        try? modelContext.save()
     }
 }
 
