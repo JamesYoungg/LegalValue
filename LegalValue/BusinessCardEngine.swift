@@ -19,7 +19,8 @@ struct CardEngineView: View {
     
     var body: some View {
         Group {
-            if config.id == "long_vertical_pro" {
+            // ✅ 修改：同时支持深色(long_vertical_pro)和浅色(light_long_vertical)长图
+            if config.id == "long_vertical_pro" || config.id == "light_long_vertical" {
                 // ✅ 修复：导出时必须带有背景容器，否则背景丢失
                 if isExporting {
                     TahotaLongVerticalContent(card: card, config: config)
@@ -48,13 +49,23 @@ struct CardEngineView: View {
         }
     }
     
-    // 长图专用的背景逻辑封装
+    // ✅ 长图专用的背景逻辑封装 (导出用)
     private var longCardBackground: some View {
         ZStack {
-            if let bgImage = UIImage(named: "long_card_bg") {
-                Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
-            } else { Color.black }
-            Color.black.opacity(0.4)
+            if config.id == "light_long_vertical" {
+                // ✅ 浅色模式：尝试加载 "light_card_bg"
+                if let bgImage = UIImage(named: "light_card_bg") {
+                    Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+                } else {
+                    Color(red: 0.97, green: 0.97, blue: 0.98) // 备用纯色
+                }
+            } else {
+                // 深色模式：加载 "long_card_bg" + 黑色遮罩
+                if let bgImage = UIImage(named: "long_card_bg") {
+                    Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+                } else { Color.black }
+                Color.black.opacity(0.4)
+            }
         }
     }
     
@@ -133,7 +144,7 @@ struct CardEngineView: View {
     }
 }
 
-// MARK: - 🏆 长图名片视图容器
+// MARK: - 🏆 长图名片视图容器 (屏幕预览用)
 
 struct TahotaLongVerticalView: View {
     let card: BusinessCard; let config: CardTemplate
@@ -144,97 +155,121 @@ struct TahotaLongVerticalView: View {
         .frame(width: 360)
         .background(
             ZStack {
-                if let bgImage = UIImage(named: "long_card_bg") {
-                    Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
-                } else { Color.black }
-                Color.black.opacity(0.4)
+                // ✅ 修复：预览时也需要判断加载 light_card_bg
+                if config.id == "light_long_vertical" {
+                    if let bgImage = UIImage(named: "light_card_bg") {
+                        Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+                    } else {
+                        Color(red: 0.97, green: 0.97, blue: 0.98) // 备用纯色
+                    }
+                } else {
+                    // 深色背景逻辑
+                    if let bgImage = UIImage(named: "long_card_bg") {
+                        Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+                    } else { Color.black }
+                    Color.black.opacity(0.4)
+                }
             }.edgesIgnoringSafeArea(.all)
         )
     }
 }
 
+// MARK: - 长图内容组件 (核心逻辑更新)
+
 struct TahotaLongVerticalContent: View {
     let card: BusinessCard; let config: CardTemplate
-    private let themeGold = Color(red: 0.85, green: 0.7, blue: 0.3)
+    
+    // ✅ 样式判断
+    private var isLight: Bool { config.id == "light_long_vertical" }
+    
+    // ✅ 动态字体颜色
+    private var primaryText: Color { isLight ? .black.opacity(0.9) : .white }
+    private var secondaryText: Color { isLight ? .black.opacity(0.7) : .white.opacity(0.8) }
+    private var tertiaryText: Color { isLight ? .black.opacity(0.6) : .white.opacity(0.7) }
+    
+    // ✅ 动态主题金
+    private var themeGold: Color {
+        isLight ? Color(red: 0.75, green: 0.6, blue: 0.2) : Color(red: 0.85, green: 0.7, blue: 0.3)
+    }
     
     var body: some View {
         VStack(spacing: 18) {
             // 1. Logo
-            LVC_ModuleCard { HStack { Spacer(); renderLogoInside(height: 45); Spacer() }.padding(.vertical, 8) }
+            LVC_ModuleCard(isLight: isLight) { HStack { Spacer(); renderLogoInside(height: 45); Spacer() }.padding(.vertical, 8) }
 
             // 2. 核心资料
-            LVC_ModuleCard {
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(spacing: 20) {
                     HStack(spacing: 16) {
-                        LVC_MediaCircle(data: card.avatarData, size: 85, color: themeGold).shadow(color: .black.opacity(0.3), radius: 8)
+                        LVC_MediaCircle(data: card.avatarData, size: 85, color: themeGold).shadow(color: .black.opacity(0.2), radius: 8)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(card.name).font(.system(size: 28, weight: .heavy)).foregroundColor(.white)
+                            Text(card.name).font(.system(size: 28, weight: .heavy)).foregroundColor(primaryText)
                             Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(themeGold)
-                            Text(card.lawFirm).font(.system(size: 14)).foregroundColor(.white.opacity(0.8))
+                            Text(card.lawFirm).font(.system(size: 14)).foregroundColor(secondaryText)
                         }
                         Spacer()
                     }
                     Divider().background(themeGold.opacity(0.3))
                     VStack(alignment: .leading, spacing: 14) {
-                        LVC_IconText(icon: "phone.fill", text: card.phone, size: 14, color: .white)
-                        LVC_IconText(icon: "envelope.fill", text: card.email, size: 14, color: .white)
-                        LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 14, color: .white.opacity(0.8))
+                        LVC_IconText(icon: "phone.fill", text: card.phone, size: 14, color: isLight ? .black : .white)
+                        LVC_IconText(icon: "envelope.fill", text: card.email, size: 14, color: isLight ? .black : .white)
+                        LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 14, color: secondaryText)
                     }
                 }
             }
             
             // 3. 专业领域
-            LVC_ModuleCard {
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(alignment: .leading, spacing: 15) {
-                    HStack { Image(systemName: "tag.fill").foregroundColor(themeGold); Text("专业领域").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    HStack { Image(systemName: "tag.fill").foregroundColor(themeGold); Text("专业领域").font(.system(size: 17, weight: .bold)).foregroundColor(primaryText) }
                     LVC_TagFlowLayout(tags: card.businessScope.components(separatedBy: ","), color: themeGold)
                 }
             }
             
             // 4. 律师简介
-            LVC_ModuleCard {
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack { Image(systemName: "person.text.rectangle.fill").foregroundColor(themeGold); Text("律师简介").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    HStack { Image(systemName: "person.text.rectangle.fill").foregroundColor(themeGold); Text("律师简介").font(.system(size: 17, weight: .bold)).foregroundColor(primaryText) }
                     if let imgData = card.lawyerPhotoData, let uiImage = UIImage(data: imgData) {
                         Image(uiImage: uiImage).resizable().scaledToFill().frame(width: 284, height: 400).clipShape(RoundedRectangle(cornerRadius: 8)).clipped()
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(themeGold.opacity(0.4), lineWidth: 0.5))
                     }
-                    Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
+                    Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(tertiaryText).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            // 5. ✅ 业务精要 (全量保留)
-            LVC_ModuleCard {
+            // 5. 业务精要
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack { Image(systemName: "doc.text.fill").foregroundColor(themeGold); Text("业务精要").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    HStack { Image(systemName: "doc.text.fill").foregroundColor(themeGold); Text("业务精要").font(.system(size: 17, weight: .bold)).foregroundColor(primaryText) }
                     VStack(alignment: .leading, spacing: 10) {
                         Text("✦ 典型案例").font(.system(size: 15, weight: .bold)).foregroundColor(themeGold)
-                        Text(card.majorCases).font(.system(size: 14)).foregroundColor(.white.opacity(0.7)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                        Text(card.majorCases).font(.system(size: 14)).foregroundColor(tertiaryText).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         Text("✦ 主要著述").font(.system(size: 15, weight: .bold)).foregroundColor(themeGold)
-                        Text(card.publications).font(.system(size: 14)).foregroundColor(.white.opacity(0.7)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                        Text(card.publications).font(.system(size: 14)).foregroundColor(tertiaryText).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
-            // 6. ✅ 律所介绍 (全量保留)
-            LVC_ModuleCard {
+            // 6. 律所介绍
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack { Image(systemName: "building.2.fill").foregroundColor(themeGold); Text("律所介绍").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    HStack { Image(systemName: "building.2.fill").foregroundColor(themeGold); Text("律所介绍").font(.system(size: 17, weight: .bold)).foregroundColor(primaryText) }
                     if let imgData = card.firmPhotoData, let uiImage = UIImage(data: imgData) {
                         Image(uiImage: uiImage).resizable().scaledToFill().frame(width: 284, height: 180).clipShape(RoundedRectangle(cornerRadius: 8)).clipped()
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(themeGold.opacity(0.4), lineWidth: 0.5))
                     }
-                    Text(card.firmIntro).font(.system(size: 14)).lineSpacing(6).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                    Text(card.firmIntro).font(.system(size: 14)).lineSpacing(6).foregroundColor(tertiaryText).fixedSize(horizontal: false, vertical: true)
                 }
             }
             
             // 7. 二维码
-            LVC_ModuleCard {
+            LVC_ModuleCard(isLight: isLight) {
                 VStack(spacing: 15) {
                     HStack { Spacer(); LVC_MediaSquare(data: card.qrCodeData, size: 100).overlay(RoundedRectangle(cornerRadius: 12).stroke(themeGold.opacity(0.6), lineWidth: 1)); Spacer() }
-                    HStack { Spacer(); Text("扫码与我联系").font(.system(size: 12)).foregroundColor(themeGold.opacity(0.7)); Spacer() }
+                    HStack { Spacer(); Text("扫码与我联系").font(.system(size: 12)).foregroundColor(themeGold.opacity(0.8)); Spacer() }
                 }.padding(.vertical, 5)
             }
         }.padding(.horizontal, 16)
@@ -275,17 +310,23 @@ struct LVC_TagFlowLayout: View {
 // MARK: - 🛠 内部高阶组件库
 
 struct LVC_ModuleCard<Content: View>: View {
+    var isLight: Bool = false
     let content: () -> Content
+    
     private let goldFoilGradient = LinearGradient(colors: [Color(red: 0.7, green: 0.5, blue: 0.2), Color(red: 0.95, green: 0.85, blue: 0.5), Color(red: 0.7, green: 0.5, blue: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content() }
             .padding(22)
             .frame(width: 328)
-            .background(Color.white.opacity(0.03))
+            // ✅ 修正点：浅色模式下使用 65% 透明度的白色，让背景图透出来
+            .background(isLight ? Color.white.opacity(0.65) : Color.white.opacity(0.03))
             .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(goldFoilGradient, lineWidth: 1))
-            .shadow(color: Color(red: 0.9, green: 0.7, blue: 0.2).opacity(0.1), radius: 8, y: 4)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(goldFoilGradient, lineWidth: isLight ? 0.5 : 1))
+            .shadow(
+                color: isLight ? Color.black.opacity(0.08) : Color(red: 0.9, green: 0.7, blue: 0.2).opacity(0.1),
+                radius: 8, y: 4
+            )
     }
 }
 

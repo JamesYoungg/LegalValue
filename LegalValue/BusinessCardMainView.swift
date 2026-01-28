@@ -12,39 +12,60 @@ struct BusinessCardMainView: View {
     
     // ✅ 焦点状态：解决按钮消失的关键
     @FocusState private var isFieldFocused: Bool
+    
+    // ✅ 动画命名空间：用于实现胶囊背景平滑滑动
+    @Namespace private var animationNamespace
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if let card = cards.first {
-                    // --- 1. 顶部模版切换 (置顶不随滚动条走) ---
+                    // --- 1. 顶部模版切换 (胶囊圆角风格) ---
                     VStack(spacing: 0) {
-                        HStack(spacing: 40) {
-                            ForEach(AvailableTemplates) { t in
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    withAnimation(.spring(response: 0.3)) {
-                                        card.templateId = t.id
-                                    }
-                                    saveData()
-                                } label: {
-                                    VStack(spacing: 8) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) { // 减小间距，因为胶囊有内边距
+                                ForEach(AvailableTemplates) { t in
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                            card.templateId = t.id
+                                        }
+                                        saveData()
+                                    } label: {
                                         Text(t.name)
-                                            .font(.system(size: 15, weight: card.templateId == t.id ? .bold : .medium))
-                                            .foregroundColor(card.templateId == t.id ? t.themeColor : .secondary)
-                                        Capsule()
-                                            .fill(card.templateId == t.id ? t.themeColor : Color.clear)
-                                            .frame(width: 24, height: 3)
+                                            .font(.system(size: 14, weight: card.templateId == t.id ? .bold : .medium))
+                                            // 选中文字变白，未选中为次级灰
+                                            .foregroundColor(card.templateId == t.id ? .white : .secondary)
+                                            .padding(.vertical, 8)   // 垂直内边距
+                                            .padding(.horizontal, 16) // 水平内边距
+                                            .background {
+                                                if card.templateId == t.id {
+                                                    // ✅ 选中状态：实心主题色胶囊 + 阴影
+                                                    Capsule()
+                                                        .fill(t.themeColor)
+                                                        .matchedGeometryEffect(id: "ActiveTabIndicator", in: animationNamespace)
+                                                        .shadow(color: t.themeColor.opacity(0.4), radius: 5, y: 3)
+                                                } else {
+                                                    // ✅ 未选中状态：浅灰色胶囊底
+                                                    Capsule()
+                                                        .fill(Color(uiColor: .systemGray6))
+                                                }
+                                            }
                                     }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                            .padding(.bottom, 12) // 增加底部留白，容纳阴影
                         }
-                        .padding(.top, 15)
-                        .padding(.bottom, 10)
-                        Divider()
+                        // 移除 Divider，胶囊风格通常不需要底部分割线，看起来更悬浮
+                        // Divider()
                     }
                     .background(Color.white)
+                    // 给整个导航条加一个小阴影，区分内容区
+                    .shadow(color: Color.black.opacity(0.03), radius: 3, y: 3)
+                    .zIndex(1) // 确保阴影盖在下方内容上
 
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 20) {
@@ -52,7 +73,7 @@ struct BusinessCardMainView: View {
                             
                             // --- 2. 名片预览区 (支持右键导出与重置) ---
                             CardEngineView(card: card, config: config, isExporting: false)
-                                .padding(.top, 15)
+                                .padding(.top, 20) // 增加一点顶部间距
                                 .contextMenu {
                                     Button { saveAsImage(card: card, config: config) } label: {
                                         Label("导出高清名片", systemImage: "square.and.arrow.down")
@@ -80,7 +101,8 @@ struct BusinessCardMainView: View {
                                         ActionTabBtn(title: "二维码", icon: "qrcode") { activePicker = .qr; showImagePicker = true }
                                     }
                                     
-                                    if config.id == "long_vertical_pro" {
+                                    // ✅ 兼容深色长图和浅色长图
+                                    if config.id == "long_vertical_pro" || config.id == "light_long_vertical" {
                                         ActionTabBtn(title: "头像", icon: "person.circle") { activePicker = .avatar; showImagePicker = true }
                                         ActionTabBtn(title: "形象照", icon: "figure.stand") { activePicker = .lawyerPhoto; showImagePicker = true }
                                         ActionTabBtn(title: "律所照", icon: "building.2") { activePicker = .firmPhoto; showImagePicker = true }

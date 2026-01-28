@@ -5,9 +5,9 @@ import PhotosUI
 // MARK: - 1. 主视图：个人中心
 struct ProfileView: View {
     // User Preferences
-    @AppStorage("userName") private var userName = "范律师"
-    @AppStorage("userTitle") private var userTitle = "独立律师"
-    @AppStorage("userLocation") private var userLocation = "中国 · 南京"
+    @AppStorage("userName") private var userName = "范可涵"
+    @AppStorage("userTitle") private var userTitle = "高级合伙人"
+    @AppStorage("userLocation") private var userLocation = "南京"
     @AppStorage("isVIPUser") private var isVIPUser = false
     
     // Global Data

@@ -22,7 +22,7 @@ struct MainTabView: View {
             .tabItem {
                 Label("票夹", systemImage: "wallet.pass.fill")
             }
-            .tag(1)
+            .tag(4)
             
             // Tab 3: 名片
             NavigationStack {
@@ -49,7 +49,7 @@ struct MainTabView: View {
             .tabItem {
                 Label("日程", systemImage: "calendar")
             }
-            .tag(4)
+            .tag(1)
             
             // Tab 6: 分析 (注：原生 TabView 超过 5 个标签时，iOS 会自动将其收纳进 "更多")
             NavigationStack {
