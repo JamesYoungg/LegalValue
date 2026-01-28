@@ -1,33 +1,49 @@
 import SwiftUI
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
+// MARK: - 名片渲染引擎主入口
 struct CardEngineView: View {
     let card: BusinessCard
     let config: CardTemplate
     var isExporting: Bool = false
     
     var body: some View {
-        ZStack {
-            // 1. 背景层
-            renderBackground()
-            
-            // 2. 内容层
-            Group {
-                if config.id == "pure_minimal" {
-                    minimalLayout
+        Group {
+            if config.id == "long_vertical_pro" {
+                // ✅ 长图名片渲染分发
+                if isExporting {
+                    TahotaLongVerticalContent(card: card, config: config)
+                        .frame(width: 360)
                 } else {
-                    eliteLayout
+                    TahotaLongVerticalView(card: card, config: config)
                 }
+            } else {
+                // ✅ 标准横版名片 (350x210)
+                ZStack {
+                    renderStandardBackground()
+                    
+                    // 精英黑金专属金色外边框
+                    if config.id == "elite_pro" {
+                        RoundedRectangle(cornerRadius: isExporting ? 0 : 16)
+                            .stroke(config.themeColor.opacity(0.6), lineWidth: 1.5)
+                    }
+                    
+                    Group {
+                        if config.id == "pure_minimal" {
+                            minimalLayout
+                        } else {
+                            eliteLayout
+                        }
+                    }
+                    .padding(22)
+                }
+                .frame(width: 350, height: 210)
+                .clipShape(RoundedRectangle(cornerRadius: isExporting ? 0 : 16))
             }
-            .padding(22)
         }
-        .frame(width: 350, height: 210)
-        .clipShape(RoundedRectangle(cornerRadius: isExporting ? 0 : 16))
     }
     
     @ViewBuilder
-    func renderBackground() -> some View {
+    private func renderStandardBackground() -> some View {
         ZStack {
             if let bgData = card.fetchCurrentBgData(), let uiImage = UIImage(data: bgData) {
                 Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
@@ -36,121 +52,244 @@ struct CardEngineView: View {
             } else {
                 Color.white
             }
-            
-            // 深色遮罩增强文字对比
+            // 深色模版加半透明遮罩确保文字清晰
             if config.mainTextColor == .white {
-                Color.black.opacity(0.35)
+                Color.black.opacity(0.4)
             }
         }
         .frame(width: 350, height: 210).clipped()
     }
     
-    // --- 1. 精英黑金 (已去除律所 Logo) ---
+    // --- 1. 精英黑金 (视觉增强版) ---
     var eliteLayout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(card.name).font(.system(size: 32, weight: .bold))
-                    Text(card.title).font(.system(size: 16, weight: .semibold)).foregroundColor(config.themeColor)
+                    Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(config.themeColor)
                 }
                 Spacer()
-                CardMediaCircle(data: card.avatarData, size: 75, color: config.themeColor)
+                LVC_MediaCircle(data: card.avatarData, size: 85, color: config.themeColor)
             }
-            Spacer()
-            Rectangle().fill(config.themeColor.opacity(0.8)).frame(height: 1.5)
+            
+            // 金色渐变分割线
+            Rectangle()
+                .fill(LinearGradient(colors: [.clear, config.themeColor, .clear], startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1.5)
+                .padding(.vertical, 12)
+            
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 6) {
+                    LVC_IconText(icon: "building.2.fill", text: card.lawFirm, size: 12)
+                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 11)
+                    LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 10).opacity(0.8)
+                    Text("业务领域: " + card.businessScope).font(.system(size: 9)).foregroundColor(config.themeColor).italic()
+                }
+                Spacer()
+                LVC_MediaSquare(data: card.qrCodeData, size: 62)
+            }
+        }.foregroundColor(.white).shadow(color: .black.opacity(0.5), radius: 2)
+    }
+    
+    // --- 2. 极简纯白 (字段全回归版) ---
+    var minimalLayout: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(card.lawFirm).font(.system(size: 24, weight: .black))
+                    Text(card.name + " | " + card.title).font(.system(size: 15)).foregroundColor(.secondary)
+                }
+                Spacer()
+                // 直接显示 Logo，不再处理透明度
+                renderLogo(size: 55)
+            }
             Spacer()
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    IconText(icon: "building.2.fill", text: card.lawFirm, size: 13)
-                    IconText(icon: "phone.fill", text: card.phone, size: 12)
-                    IconText(icon: "mappin.and.ellipse", text: card.address, size: 10).opacity(0.8)
-                    IconText(icon: "sparkles", text: card.businessScope, size: 10, color: config.themeColor).padding(.top, 2)
+                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 11, color: .primary)
+                    LVC_IconText(icon: "envelope.fill", text: card.email, size: 10, color: .secondary)
+                    LVC_IconText(icon: "location.fill", text: card.address, size: 9, color: .secondary)
+                    Text("领域: " + card.businessScope).font(.system(size: 9, weight: .medium)).foregroundColor(.blue)
                 }
                 Spacer()
-                CardMediaSquare(data: card.qrCodeData, size: 55)
+                LVC_MediaSquare(data: card.qrCodeData, size: 55)
             }
         }
-        .foregroundColor(.white).shadow(color: .black.opacity(0.8), radius: 2)
     }
+
+    @ViewBuilder
+    func renderLogo(size: CGFloat) -> some View {
+        if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) {
+            Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+        } else if let defaultLogo = UIImage(named: "logo") {
+            // ✅ 使用你上传到 Assets 的 logo.png
+            Image(uiImage: defaultLogo).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+        }
+    }
+}
+
+// MARK: - 🏆 长图名片渲染组件
+
+struct TahotaLongVerticalView: View {
+    let card: BusinessCard
+    let config: CardTemplate
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            TahotaLongVerticalContent(card: card, config: config)
+        }
+        .frame(width: 360)
+        .background(Color.white)
+    }
+}
+
+struct TahotaLongVerticalContent: View {
+    let card: BusinessCard
+    let config: CardTemplate
+    private let deepBlue = Color(red: 0, green: 51/255, blue: 102/255)
     
-    // --- 2. 极简纯白 (保留 Logo 支持) ---
-    var minimalLayout: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                Text(card.lawFirm).font(.system(size: 26, weight: .black)).tracking(-1)
-                Spacer()
-                // 极简版保留律所 Logo，支持原色显示
-                if let logo = card.firmLogoData, let uiImage = UIImage(data: logo) {
-                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit)
-                        .frame(width: 60, height: 60)
+    var body: some View {
+        VStack(spacing: 0) {
+            // 1. 顶部 Logo (上传或默认)
+            Group {
+                if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) {
+                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(height: 48).padding(.vertical, 25)
+                } else if let defaultLogo = UIImage(named: "logo") {
+                    Image(uiImage: defaultLogo).resizable().aspectRatio(contentMode: .fit).frame(height: 48).padding(.vertical, 25)
+                } else {
+                    Spacer().frame(height: 30)
                 }
             }
-            Text(card.name + " | " + card.title).font(.system(size: 15)).foregroundColor(.secondary).padding(.top, 4)
+            Divider().background(Color(white: 0.95))
             
-            Spacer().frame(height: 35)
-            Rectangle().fill(Color.gray.opacity(0.15)).frame(height: 1)
-            Spacer()
-            
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 8) {
-                    IconText(icon: "briefcase.fill", text: card.businessScope, size: 11, color: .secondary)
-                    IconText(icon: "phone.fill", text: card.phone, size: 12, color: .primary)
-                    IconText(icon: "location.fill", text: card.address, size: 10, color: .secondary)
+            // 2. 个人信息整合卡片
+            VStack(spacing: 20) {
+                HStack(spacing: 16) {
+                    LVC_MediaCircle(data: card.avatarData, size: 85, color: .white).shadow(color: .black.opacity(0.1), radius: 8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(card.name).font(.system(size: 28, weight: .heavy))
+                        Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(deepBlue)
+                        Text(card.lawFirm).font(.system(size: 14)).foregroundColor(.gray)
+                    }
+                    Spacer()
                 }
-                Spacer()
-                CardMediaSquare(data: card.qrCodeData, size: 65)
+                Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 14, color: .primary)
+                    LVC_IconText(icon: "envelope.fill", text: card.email, size: 14, color: .primary)
+                    LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 14, color: .primary)
+                }
+            }
+            .padding(24).background(Color.white).cornerRadius(12).shadow(color: .black.opacity(0.04), radius: 10, y: 5)
+            .padding(.horizontal, 16).padding(.top, 25)
+            
+            // 3. 专业领域
+            VStack(alignment: .leading, spacing: 15) {
+                HStack {
+                    Image(systemName: "tag.fill").foregroundColor(deepBlue)
+                    Text("专业领域").font(.system(size: 17, weight: .bold))
+                }
+                LVC_FlowLayout(items: card.businessScope.components(separatedBy: ",")) { tag in
+                    Text(tag.trimmingCharacters(in: CharacterSet.whitespaces))
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(deepBlue.opacity(0.07)).foregroundColor(deepBlue).cornerRadius(10)
+                }
+            }.padding(24)
+            
+            // 4. 律师简介模块
+            LVC_StaticSection(title: "律师简介", icon: "person.text.rectangle.fill") {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let imgData = card.lawyerPhotoData, let uiImg = UIImage(data: imgData) {
+                        Image(uiImg: uiImg).resizable().aspectRatio(contentMode: .fill)
+                            .frame(height: 220).cornerRadius(12).clipped()
+                    }
+                    Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(.primary.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                    
+                    HStack(spacing: 8) {
+                        Image(systemName: "graduationcap.fill").foregroundColor(deepBlue).font(.system(size: 14))
+                        Text("教育背景").font(.system(size: 16, weight: .bold)).foregroundColor(deepBlue)
+                    }
+                    Text(card.education).font(.system(size: 14)).lineSpacing(6).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            
+            // 5. 业务精要
+            LVC_StaticSection(title: "业务精要", icon: "doc.text.fill") {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("✦ 典型案例").font(.system(size: 15, weight: .bold)).foregroundColor(deepBlue)
+                        Text(card.majorCases).font(.system(size: 14)).foregroundColor(.secondary).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("✦ 主要著述").font(.system(size: 15, weight: .bold)).foregroundColor(deepBlue)
+                        Text(card.publications).font(.system(size: 14)).foregroundColor(.secondary).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            
+            // 6. 律所介绍
+            LVC_StaticSection(title: "律所介绍", icon: "building.2.fill") {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let imgData = card.firmPhotoData, let uiImg = UIImage(data: imgData) {
+                        Image(uiImg: uiImg).resizable().aspectRatio(contentMode: .fill)
+                            .frame(height: 180).cornerRadius(12).clipped()
+                    }
+                    Text(card.firmIntro).font(.system(size: 14)).lineSpacing(6).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            
+            // 7. 底部二维码
+            VStack(spacing: 15) {
+                LVC_MediaSquare(data: card.qrCodeData, size: 110).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.2), lineWidth: 1))
+                Text("扫码与我联系").font(.system(size: 12)).foregroundColor(.gray)
+                Spacer().frame(height: 60)
+            }.padding(.top, 40)
+        }
+        .background(Color.white)
+    }
+}
+
+// MARK: - 🛠 内部基础组件库 (带 LVC 前缀)
+
+struct LVC_FlowLayout<Content: View>: View {
+    let items: [String]
+    let content: (String) -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(items, id: \.self) { item in
+                content(item)
             }
         }
     }
 }
 
-// MARK: - 辅助组件与专业抠图算法
-extension UIImage {
-    func removingWhiteBackground() -> UIImage? {
-        guard let ciImage = CIImage(image: self) else { return nil }
-        let grayFilter = CIFilter.colorMonochrome()
-        grayFilter.inputImage = ciImage
-        grayFilter.color = CIColor(red: 1, green: 1, blue: 1)
-        grayFilter.intensity = 1.0
-        guard let grayImage = grayFilter.outputImage else { return nil }
-        
-        let invertFilter = CIFilter.colorInvert()
-        invertFilter.inputImage = grayImage
-        guard let invertedGrayscale = invertFilter.outputImage else { return nil }
-        
-        let contrastFilter = CIFilter.colorControls()
-        contrastFilter.inputImage = invertedGrayscale
-        contrastFilter.contrast = 4.0
-        contrastFilter.brightness = -1.5
-        guard let highContrastMask = contrastFilter.outputImage else { return nil }
-
-        let maskToAlphaFilter = CIFilter.maskToAlpha()
-        maskToAlphaFilter.inputImage = highContrastMask
-        guard let alphaMask = maskToAlphaFilter.outputImage else { return nil }
-
-        let blendFilter = CIFilter.blendWithAlphaMask()
-        blendFilter.inputImage = ciImage
-        blendFilter.maskImage = alphaMask
-        blendFilter.backgroundImage = CIImage(color: CIColor.clear)
-        
-        guard let outputImage = blendFilter.outputImage else { return nil }
-        let context = CIContext(options: nil)
-        guard let cgImage = context.createCGImage(outputImage, from: outputImage.extent) else { return nil }
-        return UIImage(cgImage: cgImage, scale: self.scale, orientation: self.imageOrientation)
+struct LVC_StaticSection<Content: View>: View {
+    let title: String; let icon: String; let content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).foregroundColor(Color(red: 0, green: 0.2, blue: 0.4)).font(.system(size: 18))
+                Text(title).font(.system(size: 18, weight: .bold))
+                Spacer()
+            }
+            .padding(.horizontal, 24).padding(.vertical, 20)
+            content().padding(.horizontal, 24).padding(.bottom, 30)
+            Divider().padding(.horizontal, 24)
+        }
     }
 }
 
-struct IconText: View {
+struct LVC_IconText: View {
     let icon: String; let text: String; let size: CGFloat; var color: Color = .white
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: icon).font(.system(size: size - 0.5))
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon).font(.system(size: size-1)).frame(width: 16)
             Text(text).font(.system(size: size)).fixedSize(horizontal: false, vertical: true)
         }.foregroundColor(color)
     }
 }
 
-struct CardMediaCircle: View {
+struct LVC_MediaCircle: View {
     let data: Data?; let size: CGFloat; let color: Color
     var body: some View {
         Group {
@@ -159,19 +298,26 @@ struct CardMediaCircle: View {
             } else {
                 Circle().fill(color.opacity(0.15)).overlay(Image(systemName: "person.fill").foregroundColor(color))
             }
-        }.frame(width: size, height: size).clipShape(Circle()).overlay(Circle().stroke(color.opacity(0.5), lineWidth: 1.5))
+        }.frame(width: size, height: size).clipShape(Circle())
     }
 }
 
-struct CardMediaSquare: View {
+struct LVC_MediaSquare: View {
     let data: Data?; let size: CGFloat
     var body: some View {
         Group {
             if let data = data, let uiImage = UIImage(data: data) {
                 Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
             } else {
-                Rectangle().fill(Color.white.opacity(0.9)).overlay(Image(systemName: "qrcode").foregroundColor(.gray))
+                Rectangle().fill(Color.gray.opacity(0.1)).overlay(Image(systemName: "qrcode").foregroundColor(.gray))
             }
         }.frame(width: size, height: size).cornerRadius(8).clipped()
+    }
+}
+
+// 辅助 UIImage 转换
+extension Image {
+    init(uiImg: UIImage) {
+        self.init(uiImage: uiImg)
     }
 }
