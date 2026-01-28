@@ -8,7 +8,6 @@ struct BusinessCardMainView: View {
     
     @State private var activePicker: PhotoType?
     enum PhotoType { case avatar, qr, background, firmLogo }
-    
     @State private var showImagePicker = false
     @FocusState private var isFieldFocused: Bool
 
@@ -19,55 +18,51 @@ struct BusinessCardMainView: View {
                     if let card = cards.first {
                         let config = AvailableTemplates.first { $0.id == card.templateId } ?? AvailableTemplates[0]
                         
-                        // 1. 预览区 (置顶)
-                        CardEngineView(card: card, config: config, isExporting: false)
-                            .padding(.top, 10)
+                        // 1. 预览区
+                        CardEngineView(card: card, config: config, isExporting: false).padding(.top, 10)
                             .contextMenu {
                                 Button { saveAsImage(card: card, config: config) } label: {
-                                    Label("保存高清图片 (PNG)", systemImage: "photo")
-                                }
-                                Button(role: .destructive) { resetBg(card) } label: {
-                                    Label("重置背景", systemImage: "arrow.uturn.backward")
+                                    Label("保存高清名片", systemImage: "photo.on.rectangle")
                                 }
                             }
                         
                         // 2. 模版胶囊切换
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(AvailableTemplates) { t in
-                                    HStack(spacing: 6) {
-                                        Circle().fill(t.themeColor).frame(width: 8, height: 8)
-                                        Text(t.name).font(.system(size: 13, weight: .bold))
-                                        if t.id == "premium_gold" { Image(systemName: "crown.fill").font(.system(size: 10)).foregroundColor(.orange) }
-                                    }
-                                    .padding(.horizontal, 14).padding(.vertical, 10)
-                                    .background(card.templateId == t.id ? t.themeColor.opacity(0.15) : Color.white)
-                                    .foregroundColor(card.templateId == t.id ? t.themeColor : .secondary)
-                                    .clipShape(Capsule())
-                                    .onTapGesture { withAnimation { card.templateId = t.id } }
+                        HStack(spacing: 15) {
+                            ForEach(AvailableTemplates) { t in
+                                HStack(spacing: 6) {
+                                    Circle().fill(t.themeColor).frame(width: 8, height: 8)
+                                    Text(t.name).font(.system(size: 13, weight: .bold))
                                 }
+                                .padding(.horizontal, 20).padding(.vertical, 12)
+                                .background(card.templateId == t.id ? t.themeColor.opacity(0.15) : Color.white)
+                                .foregroundColor(card.templateId == t.id ? t.themeColor : .secondary)
+                                .clipShape(Capsule()).onTapGesture { withAnimation { card.templateId = t.id } }
                             }
-                            .padding(.horizontal)
                         }
                         
-                        // 3. 上传功能区 (带律所Logo动态显示逻辑)
-                        HStack(spacing: 10) {
-                            ActionBtn(title: "换头像", icon: "person.circle") { activePicker = .avatar; showImagePicker = true }
-                            ActionBtn(title: "微信码", icon: "qrcode") { activePicker = .qr; showImagePicker = true }
-                            ActionBtn(title: "改背景", icon: "photo.fill") { activePicker = .background; showImagePicker = true }
+                        // 3. 上传功能区
+                        HStack(spacing: 12) {
+                            // 精英黑金需要头像，极简版不需要（根据您之前的需求）
+                            if config.id == "elite_pro" {
+                                ActionTab(title: "换头像", icon: "person.circle") { activePicker = .avatar; showImagePicker = true }
+                            }
+                            
+                            ActionTab(title: "微信码", icon: "qrcode") { activePicker = .qr; showImagePicker = true }
+                            ActionTab(title: "改背景", icon: "photo.fill") { activePicker = .background; showImagePicker = true }
+                            
+                            // ✅ 仅在极简纯白显示律所 Logo 上传按钮
                             if config.id == "pure_minimal" {
-                                ActionBtn(title: "律所Logo", icon: "building.2") { activePicker = .firmLogo; showImagePicker = true }
+                                ActionTab(title: "律所Logo", icon: "building.2") { activePicker = .firmLogo; showImagePicker = true }
                             }
                         }
                         .padding(.horizontal)
 
-                        // 4. 编辑区 (✅ 核心改进：根据模版动态过滤字段)
+                        // 4. 编辑资料区
                         VStack(alignment: .leading, spacing: 12) {
                             Text("资料编辑").font(.system(size: 14, weight: .bold)).foregroundColor(.secondary).padding(.leading, 6)
                             VStack(spacing: 0) {
                                 ForEach(config.fields, id: \.self) { field in
-                                    EditorRow(label: field.rawValue, text: bindingFor(field: field, card: card))
-                                        .focused($isFieldFocused)
+                                    EditorRow(label: field.rawValue, text: bindingFor(field, in: card)).focused($isFieldFocused)
                                     if field != config.fields.last { Divider().padding(.leading) }
                                 }
                             }
@@ -89,15 +84,33 @@ struct BusinessCardMainView: View {
             }
             .onAppear { if cards.isEmpty { modelContext.insert(BusinessCard()) } }
             .sheet(isPresented: $showImagePicker) {
-                NativeImagePicker(allowsEditing: true) { image in
-                    handleSelection(image)
+                NativeImagePicker(allowsEditing: true) { image in handleSelection(image) }
+            }
+        }
+    }
+    
+    func handleSelection(_ image: UIImage) {
+        let card = cards.first
+        if activePicker == .firmLogo {
+            // 专业抠图并保存为 PNG
+            if let processedImage = image.removingWhiteBackground(), let data = processedImage.pngData() {
+                card?.firmLogoData = data
+            }
+        } else {
+            if let data = image.jpegData(compressionQuality: 0.8) {
+                switch activePicker {
+                case .avatar: card?.avatarData = data
+                case .qr: card?.qrCodeData = data
+                case .background:
+                    if card?.templateId == "elite_pro" { card?.bgEliteData = data }
+                    else { card?.bgMinimalData = data }
+                default: break
                 }
             }
         }
     }
     
-    // ✅ 动态绑定：根据枚举返回对应的字符串绑定
-    func bindingFor(field: CardField, card: BusinessCard) -> Binding<String> {
+    func bindingFor(_ field: CardField, in card: BusinessCard) -> Binding<String> {
         switch field {
         case .name: return Binding(get: { card.name }, set: { card.name = $0 })
         case .title: return Binding(get: { card.title }, set: { card.title = $0 })
@@ -105,34 +118,6 @@ struct BusinessCardMainView: View {
         case .phone: return Binding(get: { card.phone }, set: { card.phone = $0 })
         case .businessScope: return Binding(get: { card.businessScope }, set: { card.businessScope = $0 })
         case .address: return Binding(get: { card.address }, set: { card.address = $0 })
-        }
-    }
-    
-    func handleSelection(_ image: UIImage) {
-        guard let data = image.jpegData(compressionQuality: 0.8), let card = cards.first else { return }
-        switch activePicker {
-        case .avatar: card.avatarData = data
-        case .qr: card.qrCodeData = data
-        case .firmLogo: card.firmLogoData = data
-        case .background:
-            switch card.templateId {
-            case "elite_pro": card.bgEliteData = data
-            case "visual_vanguard": card.bgVanguardData = data
-            case "pure_minimal": card.bgMinimalData = data
-            case "premium_gold": card.bgGoldData = data
-            default: break
-            }
-        default: break
-        }
-    }
-    
-    func resetBg(_ card: BusinessCard) {
-        switch card.templateId {
-        case "elite_pro": card.bgEliteData = nil
-        case "visual_vanguard": card.bgVanguardData = nil
-        case "pure_minimal": card.bgMinimalData = nil
-        case "premium_gold": card.bgGoldData = nil
-        default: break
         }
     }
 
@@ -144,8 +129,7 @@ struct BusinessCardMainView: View {
     }
 }
 
-// MARK: - 辅助组件
-
+// MARK: - 辅助子组件
 struct EditorRow: View {
     let label: String; @Binding var text: String
     var body: some View {
@@ -156,7 +140,7 @@ struct EditorRow: View {
     }
 }
 
-struct ActionBtn: View {
+struct ActionTab: View {
     let title: String; let icon: String; var action: () -> Void
     var body: some View {
         Button(action: action) {

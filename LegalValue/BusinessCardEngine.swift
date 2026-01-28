@@ -1,36 +1,26 @@
 import SwiftUI
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 struct CardEngineView: View {
     let card: BusinessCard
     let config: CardTemplate
     var isExporting: Bool = false
     
-    @State private var goldFlow: Double = 0.0
-    
     var body: some View {
         ZStack {
+            // 1. 背景层
             renderBackground()
             
-            // 鎏金动画
-            if config.id == "premium_gold" {
-                GildedLoopView(progress: goldFlow)
-                    .onAppear {
-                        withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
-                            goldFlow = 1.0
-                        }
-                    }
-            }
-            
+            // 2. 内容层
             Group {
-                switch config.id {
-                case "visual_vanguard": visualVanguardLayout
-                case "pure_minimal": pureMinimalLayout
-                case "premium_gold": premiumGoldLayout
-                case "test_mode": testModeLayout
-                default: eliteProLayout
+                if config.id == "pure_minimal" {
+                    minimalLayout
+                } else {
+                    eliteLayout
                 }
             }
-            .padding(20)
+            .padding(22)
         }
         .frame(width: 350, height: 210)
         .clipShape(RoundedRectangle(cornerRadius: isExporting ? 0 : 16))
@@ -43,179 +33,120 @@ struct CardEngineView: View {
                 Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
             } else if let bgName = config.defaultBg {
                 Image(bgName).resizable().aspectRatio(contentMode: .fill)
-            } else if config.id == "premium_gold" {
-                Color(red: 0.02, green: 0.02, blue: 0.04)
             } else {
                 Color.white
             }
             
+            // 深色遮罩增强文字对比
             if config.mainTextColor == .white {
-                Color.black.opacity(0.4) // 确保深色模版文字清晰
+                Color.black.opacity(0.35)
             }
         }
         .frame(width: 350, height: 210).clipped()
     }
     
-    // --- 模版：精英黑金 (全字段+图标) ---
-    var eliteProLayout: some View {
+    // --- 1. 精英黑金 (已去除律所 Logo) ---
+    var eliteLayout: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(card.name).font(.system(size: 28, weight: .bold))
-                    Text(card.title).font(.system(size: 15, weight: .semibold)).foregroundColor(config.themeColor)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(card.name).font(.system(size: 32, weight: .bold))
+                    Text(card.title).font(.system(size: 16, weight: .semibold)).foregroundColor(config.themeColor)
                 }
                 Spacer()
-                CardMediaCircle(data: card.avatarData, size: 70, color: config.themeColor)
+                CardMediaCircle(data: card.avatarData, size: 75, color: config.themeColor)
             }
             Spacer()
-            Rectangle().fill(config.themeColor.opacity(0.8)).frame(height: 1)
-            Spacer()
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    IconText(icon: "building.2.fill", text: card.lawFirm, size: 12)
-                    IconText(icon: "phone.fill", text: card.phone, size: 11)
-                    IconText(icon: "mappin.and.ellipse", text: card.address, size: 9).opacity(0.8)
-                    Text("业务范围: \(card.businessScope)").font(.system(size: 9)).foregroundColor(config.themeColor).italic().padding(.top, 2)
-                }
-                Spacer()
-                CardMediaSquare(data: card.qrCodeData, size: 50)
-            }
-        }
-        .foregroundColor(.white).shadow(color: .black, radius: 1)
-    }
-    
-    // --- 模版：视觉先锋 (两翼对称，绝不出格) ---
-    var visualVanguardLayout: some View {
-        VStack(spacing: 8) {
-            VStack(spacing: 2) {
-                Text(card.name).font(.system(size: 26, weight: .heavy)).tracking(4)
-                Text(card.title).font(.system(size: 13, weight: .bold)).foregroundColor(config.themeColor)
-            }
-            
-            Spacer()
-            
-            HStack(alignment: .center, spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    IconText(icon: "phone.fill", text: card.phone, size: 10)
-                    IconText(icon: "building.2.fill", text: card.lawFirm, size: 10)
-                }
-                .frame(width: 95, alignment: .leading)
-                
-                Spacer()
-                CardMediaCircle(data: card.avatarData, size: 85, color: .white).shadow(radius: 10)
-                Spacer()
-                
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("业务范围").font(.system(size: 8, weight: .bold)).foregroundColor(config.themeColor)
-                    Text(card.businessScope).font(.system(size: 9)).multilineTextAlignment(.trailing)
-                }
-                .frame(width: 95, alignment: .trailing)
-            }
-            
-            Spacer()
-            IconText(icon: "location.fill", text: card.address, size: 9).opacity(0.7)
-        }
-        .foregroundColor(.white).shadow(color: .black.opacity(0.5), radius: 2)
-    }
-    
-    // --- 模版：极简纯白 (无头像，Logo贴合) ---
-    var pureMinimalLayout: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.lawFirm).font(.system(size: 24, weight: .black)).tracking(-1)
-                    Text(card.name + " | " + card.title).font(.system(size: 14)).foregroundColor(.secondary)
-                }
-                Spacer()
-                if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) {
-                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit)
-                        .frame(width: 55, height: 55).grayscale(1.0).opacity(0.6)
-                }
-            }
-            Spacer().frame(height: 30)
-            Rectangle().fill(Color.gray.opacity(0.15)).frame(height: 1)
+            Rectangle().fill(config.themeColor.opacity(0.8)).frame(height: 1.5)
             Spacer()
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    IconText(icon: "briefcase.fill", text: card.businessScope, size: 10, color: .secondary)
-                    IconText(icon: "phone.fill", text: card.phone, size: 11, color: .primary)
-                    IconText(icon: "mappin.circle.fill", text: card.address, size: 10, color: .secondary)
+                    IconText(icon: "building.2.fill", text: card.lawFirm, size: 13)
+                    IconText(icon: "phone.fill", text: card.phone, size: 12)
+                    IconText(icon: "mappin.and.ellipse", text: card.address, size: 10).opacity(0.8)
+                    IconText(icon: "sparkles", text: card.businessScope, size: 10, color: config.themeColor).padding(.top, 2)
                 }
                 Spacer()
-                CardMediaSquare(data: card.qrCodeData, size: 60)
-            }
-        }
-    }
-    
-    // --- 模版：尊享鎏金 (高级感，全文字带图标) ---
-    var premiumGoldLayout: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(card.name).font(.system(size: 34, weight: .bold, design: .serif))
-                    Text(card.title).font(.system(size: 16)).foregroundColor(config.themeColor).tracking(5)
-                }
-                Spacer()
-                CardMediaCircle(data: card.avatarData, size: 70, color: config.themeColor)
-            }
-            Spacer()
-            VStack(alignment: .leading, spacing: 8) {
-                IconText(icon: "building.2.fill", text: card.lawFirm, size: 14)
-                IconText(icon: "mappin.and.ellipse", text: card.address, size: 10).opacity(0.7)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        IconText(icon: "phone.circle.fill", text: card.phone, size: 12)
-                        IconText(icon: "briefcase.fill", text: card.businessScope, size: 10, color: config.themeColor)
-                    }
-                    Spacer()
-                    CardMediaSquare(data: card.qrCodeData, size: 45)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(config.themeColor.opacity(0.3), lineWidth: 1))
-                }
+                CardMediaSquare(data: card.qrCodeData, size: 55)
             }
         }
         .foregroundColor(.white).shadow(color: .black.opacity(0.8), radius: 2)
     }
     
-    // --- 模版：测试模版 (仅3字段) ---
-    var testModeLayout: some View {
-        VStack(spacing: 20) {
-            Text(card.name).font(.system(size: 40, weight: .bold))
-            Text(card.title).font(.title2).foregroundColor(.blue)
-            Divider()
-            Text(card.lawFirm).font(.headline)
+    // --- 2. 极简纯白 (保留 Logo 支持) ---
+    var minimalLayout: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center) {
+                Text(card.lawFirm).font(.system(size: 26, weight: .black)).tracking(-1)
+                Spacer()
+                // 极简版保留律所 Logo，支持原色显示
+                if let logo = card.firmLogoData, let uiImage = UIImage(data: logo) {
+                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: 60, height: 60)
+                }
+            }
+            Text(card.name + " | " + card.title).font(.system(size: 15)).foregroundColor(.secondary).padding(.top, 4)
+            
+            Spacer().frame(height: 35)
+            Rectangle().fill(Color.gray.opacity(0.15)).frame(height: 1)
+            Spacer()
+            
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    IconText(icon: "briefcase.fill", text: card.businessScope, size: 11, color: .secondary)
+                    IconText(icon: "phone.fill", text: card.phone, size: 12, color: .primary)
+                    IconText(icon: "location.fill", text: card.address, size: 10, color: .secondary)
+                }
+                Spacer()
+                CardMediaSquare(data: card.qrCodeData, size: 65)
+            }
         }
-        .foregroundColor(.primary)
     }
 }
 
-// MARK: - 渲染辅助组件
+// MARK: - 辅助组件与专业抠图算法
+extension UIImage {
+    func removingWhiteBackground() -> UIImage? {
+        guard let ciImage = CIImage(image: self) else { return nil }
+        let grayFilter = CIFilter.colorMonochrome()
+        grayFilter.inputImage = ciImage
+        grayFilter.color = CIColor(red: 1, green: 1, blue: 1)
+        grayFilter.intensity = 1.0
+        guard let grayImage = grayFilter.outputImage else { return nil }
+        
+        let invertFilter = CIFilter.colorInvert()
+        invertFilter.inputImage = grayImage
+        guard let invertedGrayscale = invertFilter.outputImage else { return nil }
+        
+        let contrastFilter = CIFilter.colorControls()
+        contrastFilter.inputImage = invertedGrayscale
+        contrastFilter.contrast = 4.0
+        contrastFilter.brightness = -1.5
+        guard let highContrastMask = contrastFilter.outputImage else { return nil }
+
+        let maskToAlphaFilter = CIFilter.maskToAlpha()
+        maskToAlphaFilter.inputImage = highContrastMask
+        guard let alphaMask = maskToAlphaFilter.outputImage else { return nil }
+
+        let blendFilter = CIFilter.blendWithAlphaMask()
+        blendFilter.inputImage = ciImage
+        blendFilter.maskImage = alphaMask
+        blendFilter.backgroundImage = CIImage(color: CIColor.clear)
+        
+        guard let outputImage = blendFilter.outputImage else { return nil }
+        let context = CIContext(options: nil)
+        guard let cgImage = context.createCGImage(outputImage, from: outputImage.extent) else { return nil }
+        return UIImage(cgImage: cgImage, scale: self.scale, orientation: self.imageOrientation)
+    }
+}
 
 struct IconText: View {
     let icon: String; let text: String; let size: CGFloat; var color: Color = .white
     var body: some View {
-        HStack(alignment: .top, spacing: 5) {
-            Image(systemName: icon).font(.system(size: size - 1))
-            Text(text).font(.system(size: size))
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: icon).font(.system(size: size - 0.5))
+            Text(text).font(.system(size: size)).fixedSize(horizontal: false, vertical: true)
         }.foregroundColor(color)
-    }
-}
-
-struct GildedLoopView: View {
-    var progress: Double
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                LinearGradient(colors: [.clear, .white.opacity(0.4), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .rotationEffect(.degrees(30))
-                    .offset(x: -geo.size.width + (progress * geo.size.width * 3))
-                
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(LinearGradient(colors: [Color(red: 0.8, green: 0.6, blue: 0.2), .white, Color(red: 0.8, green: 0.6, blue: 0.2)], startPoint: .leading, endPoint: .trailing), lineWidth: 1.5)
-                    .opacity(0.25)
-            }
-        }
     }
 }
 
@@ -226,9 +157,9 @@ struct CardMediaCircle: View {
             if let data = data, let uiImage = UIImage(data: data) {
                 Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
             } else {
-                Circle().fill(color.opacity(0.1)).overlay(Image(systemName: "person.fill").foregroundColor(color))
+                Circle().fill(color.opacity(0.15)).overlay(Image(systemName: "person.fill").foregroundColor(color))
             }
-        }.frame(width: size, height: size).clipShape(Circle()).overlay(Circle().stroke(color.opacity(0.5), lineWidth: 1.5)).clipped()
+        }.frame(width: size, height: size).clipShape(Circle()).overlay(Circle().stroke(color.opacity(0.5), lineWidth: 1.5))
     }
 }
 
