@@ -6,35 +6,37 @@ struct CardEngineView: View {
     let config: CardTemplate
     var isExporting: Bool = false
     
+    // ✅ 拟真金属烫金渐变 (全项目通用)
+    private let goldFoilGradient = LinearGradient(
+        colors: [
+            Color(red: 0.7, green: 0.5, blue: 0.2),
+            Color(red: 0.95, green: 0.85, blue: 0.5),
+            Color(red: 0.7, green: 0.5, blue: 0.2)
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+    
     var body: some View {
         Group {
             if config.id == "long_vertical_pro" {
-                // ✅ 长图名片渲染分发
                 if isExporting {
-                    TahotaLongVerticalContent(card: card, config: config)
-                        .frame(width: 360)
+                    TahotaLongVerticalContent(card: card, config: config).frame(width: 360)
                 } else {
                     TahotaLongVerticalView(card: card, config: config)
                 }
             } else {
-                // ✅ 标准横版名片 (350x210)
                 ZStack {
                     renderStandardBackground()
-                    
-                    // 精英黑金专属金色外边框
+                    // 黑金外框
                     if config.id == "elite_pro" {
                         RoundedRectangle(cornerRadius: isExporting ? 0 : 16)
-                            .stroke(config.themeColor.opacity(0.6), lineWidth: 1.5)
+                            .stroke(goldFoilGradient, lineWidth: 2)
                     }
-                    
                     Group {
-                        if config.id == "pure_minimal" {
-                            minimalLayout
-                        } else {
-                            eliteLayout
-                        }
-                    }
-                    .padding(22)
+                        if config.id == "pure_minimal" { minimalLayout }
+                        else { eliteLayout }
+                    }.padding(22)
                 }
                 .frame(width: 350, height: 210)
                 .clipShape(RoundedRectangle(cornerRadius: isExporting ? 0 : 16))
@@ -49,65 +51,58 @@ struct CardEngineView: View {
                 Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
             } else if let bgName = config.defaultBg {
                 Image(bgName).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Color.white
-            }
-            // 深色模版加半透明遮罩确保文字清晰
-            if config.mainTextColor == .white {
-                Color.black.opacity(0.4)
-            }
-        }
-        .frame(width: 350, height: 210).clipped()
+            } else { Color.white }
+            if config.mainTextColor == .white { Color.black.opacity(0.4) }
+        }.frame(width: 350, height: 210).clipped()
     }
     
-    // --- 1. 精英黑金 (视觉增强版) ---
+    // --- 1. 精英黑金 (修正：律所职位紧凑靠左) ---
     var eliteLayout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(card.name).font(.system(size: 32, weight: .bold))
-                    Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(config.themeColor)
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(card.name).font(.system(size: 34, weight: .heavy)).foregroundColor(config.themeColor).tracking(1)
+                    
+                    HStack(spacing: 0) {
+                        Text(card.lawFirm).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        Rectangle().fill(goldFoilGradient).frame(width: 1.2, height: 14).padding(.horizontal, 10)
+                        Text(card.title).font(.system(size: 13, weight: .bold)).foregroundColor(.white).fixedSize(horizontal: true, vertical: false)
+                    }
                 }
-                Spacer()
-                LVC_MediaCircle(data: card.avatarData, size: 85, color: config.themeColor)
+                Spacer() // 确保文本和头像之间的间距自适应
+                LVC_MediaCircle(data: card.avatarData, size: 82, color: config.themeColor)
+                    .overlay(Circle().stroke(goldFoilGradient, lineWidth: 1.5))
             }
             
-            // 金色渐变分割线
-            Rectangle()
-                .fill(LinearGradient(colors: [.clear, config.themeColor, .clear], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 1.5)
-                .padding(.vertical, 12)
+            Rectangle().fill(goldFoilGradient).frame(height: 1.2).padding(.vertical, 12)
             
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    LVC_IconText(icon: "building.2.fill", text: card.lawFirm, size: 12)
-                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 11)
-                    LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 10).opacity(0.8)
-                    Text("业务领域: " + card.businessScope).font(.system(size: 9)).foregroundColor(config.themeColor).italic()
+                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 11, color: config.themeColor)
+                    LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 9, color: config.themeColor.opacity(0.8))
+                    Text("领域: " + card.businessScope).font(.system(size: 9)).foregroundColor(.white).italic()
                 }
                 Spacer()
-                LVC_MediaSquare(data: card.qrCodeData, size: 62)
+                LVC_MediaSquare(data: card.qrCodeData, size: 55).overlay(RoundedRectangle(cornerRadius: 8).stroke(goldFoilGradient, lineWidth: 1.2))
             }
-        }.foregroundColor(.white).shadow(color: .black.opacity(0.5), radius: 2)
+        }.shadow(color: .black.opacity(0.5), radius: 2)
     }
     
-    // --- 2. 极简纯白 (字段全回归版) ---
+    // --- 2. 极简纯白 ---
     var minimalLayout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(card.lawFirm).font(.system(size: 24, weight: .black))
-                    Text(card.name + " | " + card.title).font(.system(size: 15)).foregroundColor(.secondary)
+                    Text(card.lawFirm).font(.system(size: 24, weight: .black)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(card.name + " | " + card.title).font(.system(size: 15)).foregroundColor(.secondary).lineLimit(1)
                 }
                 Spacer()
-                // 直接显示 Logo，不再处理透明度
-                renderLogo(size: 55)
+                renderLogoInside(height: 38)
             }
             Spacer()
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
                     LVC_IconText(icon: "phone.fill", text: card.phone, size: 11, color: .primary)
-                    LVC_IconText(icon: "envelope.fill", text: card.email, size: 10, color: .secondary)
                     LVC_IconText(icon: "location.fill", text: card.address, size: 9, color: .secondary)
                     Text("领域: " + card.businessScope).font(.system(size: 9, weight: .medium)).foregroundColor(.blue)
                 }
@@ -118,206 +113,181 @@ struct CardEngineView: View {
     }
 
     @ViewBuilder
-    func renderLogo(size: CGFloat) -> some View {
+    func renderLogoInside(height: CGFloat) -> some View {
         if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) {
-            Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+            Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(height: height)
         } else if let defaultLogo = UIImage(named: "logo") {
-            // ✅ 使用你上传到 Assets 的 logo.png
-            Image(uiImage: defaultLogo).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+            Image(uiImage: defaultLogo).resizable().aspectRatio(contentMode: .fit).frame(height: height)
         }
     }
 }
 
-// MARK: - 🏆 长图名片渲染组件
+// MARK: - 🏆 长图名片渲染引擎
 
 struct TahotaLongVerticalView: View {
-    let card: BusinessCard
-    let config: CardTemplate
+    let card: BusinessCard; let config: CardTemplate
     var body: some View {
         ScrollView(showsIndicators: false) {
-            TahotaLongVerticalContent(card: card, config: config)
+            TahotaLongVerticalContent(card: card, config: config).padding(.vertical, 30)
         }
         .frame(width: 360)
-        .background(Color.white)
+        .background(ZStack {
+            if let bgImage = UIImage(named: "long_card_bg") { Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5)) }
+            else { Color.black }
+            Color.black.opacity(0.4) // 滤镜统合
+        }.edgesIgnoringSafeArea(.all))
     }
 }
 
 struct TahotaLongVerticalContent: View {
-    let card: BusinessCard
-    let config: CardTemplate
-    private let deepBlue = Color(red: 0, green: 51/255, blue: 102/255)
+    let card: BusinessCard; let config: CardTemplate
+    private let themeGold = Color(red: 0.85, green: 0.7, blue: 0.3)
     
     var body: some View {
-        VStack(spacing: 0) {
-            // 1. 顶部 Logo (上传或默认)
-            Group {
-                if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) {
-                    Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(height: 48).padding(.vertical, 25)
-                } else if let defaultLogo = UIImage(named: "logo") {
-                    Image(uiImage: defaultLogo).resizable().aspectRatio(contentMode: .fit).frame(height: 48).padding(.vertical, 25)
-                } else {
-                    Spacer().frame(height: 30)
-                }
-            }
-            Divider().background(Color(white: 0.95))
-            
-            // 2. 个人信息整合卡片
-            VStack(spacing: 20) {
-                HStack(spacing: 16) {
-                    LVC_MediaCircle(data: card.avatarData, size: 85, color: .white).shadow(color: .black.opacity(0.1), radius: 8)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(card.name).font(.system(size: 28, weight: .heavy))
-                        Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(deepBlue)
-                        Text(card.lawFirm).font(.system(size: 14)).foregroundColor(.gray)
+        VStack(spacing: 18) {
+            // 1. Logo 卡片
+            LVC_ModuleCard { HStack { Spacer(); renderLogoInside(height: 45); Spacer() }.padding(.vertical, 8) }
+
+            // 2. 核心资料
+            LVC_ModuleCard {
+                VStack(spacing: 20) {
+                    HStack(spacing: 16) {
+                        LVC_MediaCircle(data: card.avatarData, size: 85, color: themeGold).shadow(color: .black.opacity(0.3), radius: 8)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(card.name).font(.system(size: 28, weight: .heavy)).foregroundColor(.white)
+                            Text(card.title).font(.system(size: 16, weight: .bold)).foregroundColor(themeGold)
+                            Text(card.lawFirm).font(.system(size: 14)).foregroundColor(.white.opacity(0.8))
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: 12) {
-                    LVC_IconText(icon: "phone.fill", text: card.phone, size: 14, color: .primary)
-                    LVC_IconText(icon: "envelope.fill", text: card.email, size: 14, color: .primary)
-                    LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 14, color: .primary)
+                    Divider().background(themeGold.opacity(0.3))
+                    VStack(alignment: .leading, spacing: 14) {
+                        LVC_IconText(icon: "phone.fill", text: card.phone, size: 14, color: .white)
+                        LVC_IconText(icon: "envelope.fill", text: card.email, size: 14, color: .white)
+                        LVC_IconText(icon: "mappin.and.ellipse", text: card.address, size: 14, color: .white.opacity(0.8))
+                    }
                 }
             }
-            .padding(24).background(Color.white).cornerRadius(12).shadow(color: .black.opacity(0.04), radius: 10, y: 5)
-            .padding(.horizontal, 16).padding(.top, 25)
             
-            // 3. 专业领域
-            VStack(alignment: .leading, spacing: 15) {
-                HStack {
-                    Image(systemName: "tag.fill").foregroundColor(deepBlue)
-                    Text("专业领域").font(.system(size: 17, weight: .bold))
+            // 3. 专业领域 (标签流)
+            LVC_ModuleCard {
+                VStack(alignment: .leading, spacing: 15) {
+                    HStack { Image(systemName: "tag.fill").foregroundColor(themeGold); Text("专业领域").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    LVC_TagFlowLayout(tags: card.businessScope.components(separatedBy: ","), color: themeGold)
                 }
-                LVC_FlowLayout(items: card.businessScope.components(separatedBy: ",")) { tag in
-                    Text(tag.trimmingCharacters(in: CharacterSet.whitespaces))
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(deepBlue.opacity(0.07)).foregroundColor(deepBlue).cornerRadius(10)
-                }
-            }.padding(24)
+            }
             
-            // 4. 律师简介模块
-            LVC_StaticSection(title: "律师简介", icon: "person.text.rectangle.fill") {
+            // 4. 律师简介
+            LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let imgData = card.lawyerPhotoData, let uiImg = UIImage(data: imgData) {
-                        Image(uiImg: uiImg).resizable().aspectRatio(contentMode: .fill)
-                            .frame(height: 220).cornerRadius(12).clipped()
+                    HStack { Image(systemName: "person.text.rectangle.fill").foregroundColor(themeGold); Text("律师简介").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    if let imgData = card.lawyerPhotoData, let uiImage = UIImage(data: imgData) {
+                        Image(uiImage: uiImage).resizable().scaledToFill().frame(width: 284, height: 400).clipShape(RoundedRectangle(cornerRadius: 8)).clipped()
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(themeGold.opacity(0.4), lineWidth: 0.5))
                     }
-                    Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(.primary.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
-                    
-                    HStack(spacing: 8) {
-                        Image(systemName: "graduationcap.fill").foregroundColor(deepBlue).font(.system(size: 14))
-                        Text("教育背景").font(.system(size: 16, weight: .bold)).foregroundColor(deepBlue)
-                    }
-                    Text(card.education).font(.system(size: 14)).lineSpacing(6).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) { Image(systemName: "graduationcap.fill").foregroundColor(themeGold); Text("教育背景").font(.system(size: 16, weight: .bold)).foregroundColor(themeGold) }
+                    Text(card.education).font(.system(size: 14)).lineSpacing(6).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            
-            // 5. 业务精要
-            LVC_StaticSection(title: "业务精要", icon: "doc.text.fill") {
+
+            // 5. ✅ 业务精要 (回归)
+            LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("✦ 典型案例").font(.system(size: 15, weight: .bold)).foregroundColor(deepBlue)
-                        Text(card.majorCases).font(.system(size: 14)).foregroundColor(.secondary).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    HStack { Image(systemName: "doc.text.fill").foregroundColor(themeGold); Text("业务精要").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("✦ 典型案例").font(.system(size: 15, weight: .bold)).foregroundColor(themeGold)
+                        Text(card.majorCases).font(.system(size: 14)).foregroundColor(.white.opacity(0.7)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("✦ 主要著述").font(.system(size: 15, weight: .bold)).foregroundColor(deepBlue)
-                        Text(card.publications).font(.system(size: 14)).foregroundColor(.secondary).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("✦ 主要著述").font(.system(size: 15, weight: .bold)).foregroundColor(themeGold)
+                        Text(card.publications).font(.system(size: 14)).foregroundColor(.white.opacity(0.7)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            
-            // 6. 律所介绍
-            LVC_StaticSection(title: "律所介绍", icon: "building.2.fill") {
+
+            // 6. ✅ 律所介绍 (回归)
+            LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let imgData = card.firmPhotoData, let uiImg = UIImage(data: imgData) {
-                        Image(uiImg: uiImg).resizable().aspectRatio(contentMode: .fill)
-                            .frame(height: 180).cornerRadius(12).clipped()
+                    HStack { Image(systemName: "building.2.fill").foregroundColor(themeGold); Text("律所介绍").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
+                    if let imgData = card.firmPhotoData, let uiImage = UIImage(data: imgData) {
+                        Image(uiImage: uiImage).resizable().scaledToFill().frame(width: 284, height: 180).clipShape(RoundedRectangle(cornerRadius: 8)).clipped()
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(themeGold.opacity(0.4), lineWidth: 0.5))
                     }
-                    Text(card.firmIntro).font(.system(size: 14)).lineSpacing(6).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(card.firmIntro).font(.system(size: 14)).lineSpacing(6).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                 }
             }
             
             // 7. 底部二维码
-            VStack(spacing: 15) {
-                LVC_MediaSquare(data: card.qrCodeData, size: 110).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.2), lineWidth: 1))
-                Text("扫码与我联系").font(.system(size: 12)).foregroundColor(.gray)
-                Spacer().frame(height: 60)
-            }.padding(.top, 40)
-        }
-        .background(Color.white)
+            LVC_ModuleCard {
+                VStack(spacing: 15) {
+                    HStack { Spacer(); LVC_MediaSquare(data: card.qrCodeData, size: 100).overlay(RoundedRectangle(cornerRadius: 12).stroke(themeGold.opacity(0.6), lineWidth: 1)); Spacer() }
+                    HStack { Spacer(); Text("扫码与我联系").font(.system(size: 12)).foregroundColor(themeGold.opacity(0.7)); Spacer() }
+                }.padding(.vertical, 5)
+            }
+        }.padding(.horizontal, 16)
+    }
+
+    @ViewBuilder func renderLogoInside(height: CGFloat) -> some View {
+        if let logoData = card.firmLogoData, let uiImage = UIImage(data: logoData) { Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fit).frame(height: height) }
+        else { Image("logo").resizable().aspectRatio(contentMode: .fit).frame(height: height) }
     }
 }
 
-// MARK: - 🛠 内部基础组件库 (带 LVC 前缀)
-
-struct LVC_FlowLayout<Content: View>: View {
-    let items: [String]
-    let content: (String) -> Content
+// MARK: - 🏷 标签流 (保持同步)
+struct LVC_TagFlowLayout: View {
+    let tags: [String]; var color: Color
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(items, id: \.self) { item in
-                content(item)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            let cleanTags = tags.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            GeometryReader { geometry in
+                ZStack(alignment: .topLeading) {
+                    var width = CGFloat.zero; var height = CGFloat.zero
+                    ForEach(cleanTags, id: \.self) { tag in
+                        Text(tag).font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 7).background(color.opacity(0.1)).foregroundColor(color).cornerRadius(8)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color.opacity(0.4), lineWidth: 0.5))
+                            .alignmentGuide(.leading) { d in
+                                if (abs(width - d.width) > geometry.size.width) { width = 0; height -= d.height + 10 }
+                                let result = width
+                                if tag == cleanTags.last { width = 0 } else { width -= d.width + 10 }
+                                return result
+                            }
+                            .alignmentGuide(.top) { _ in let result = height; if tag == cleanTags.last { height = 0 }; return result }
+                    }
+                }
+            }.frame(minHeight: 110)
         }
     }
 }
 
-struct LVC_StaticSection<Content: View>: View {
-    let title: String; let icon: String; let content: () -> Content
+// MARK: - 🛠 内部高阶组件库
+
+struct LVC_ModuleCard<Content: View>: View {
+    let content: () -> Content
+    private let goldFoilGradient = LinearGradient(colors: [Color(red: 0.7, green: 0.5, blue: 0.2), Color(red: 0.95, green: 0.85, blue: 0.5), Color(red: 0.7, green: 0.5, blue: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).foregroundColor(Color(red: 0, green: 0.2, blue: 0.4)).font(.system(size: 18))
-                Text(title).font(.system(size: 18, weight: .bold))
-                Spacer()
-            }
-            .padding(.horizontal, 24).padding(.vertical, 20)
-            content().padding(.horizontal, 24).padding(.bottom, 30)
-            Divider().padding(.horizontal, 24)
-        }
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(22)
+            .frame(width: 328)
+            .background(Color.white.opacity(0.03))
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(goldFoilGradient, lineWidth: 1))
+            .shadow(color: Color(red: 0.9, green: 0.7, blue: 0.2).opacity(0.1), radius: 8, y: 4)
     }
 }
 
 struct LVC_IconText: View {
     let icon: String; let text: String; let size: CGFloat; var color: Color = .white
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon).font(.system(size: size-1)).frame(width: 16)
-            Text(text).font(.system(size: size)).fixedSize(horizontal: false, vertical: true)
-        }.foregroundColor(color)
-    }
+    var body: some View { HStack(alignment: .top, spacing: 8) { Image(systemName: icon).font(.system(size: size-1)).frame(width: 16).foregroundColor(color); Text(text).font(.system(size: size)).foregroundColor(color).fixedSize(horizontal: false, vertical: true) } }
 }
 
 struct LVC_MediaCircle: View {
     let data: Data?; let size: CGFloat; let color: Color
-    var body: some View {
-        Group {
-            if let data = data, let uiImage = UIImage(data: data) {
-                Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Circle().fill(color.opacity(0.15)).overlay(Image(systemName: "person.fill").foregroundColor(color))
-            }
-        }.frame(width: size, height: size).clipShape(Circle())
-    }
+    var body: some View { Group { if let data = data, let uiImage = UIImage(data: data) { Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill) } else { Circle().fill(color.opacity(0.15)).overlay(Image(systemName: "person.fill").foregroundColor(color)) } }.frame(width: size, height: size).clipShape(Circle()) }
 }
 
 struct LVC_MediaSquare: View {
     let data: Data?; let size: CGFloat
-    var body: some View {
-        Group {
-            if let data = data, let uiImage = UIImage(data: data) {
-                Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Rectangle().fill(Color.gray.opacity(0.1)).overlay(Image(systemName: "qrcode").foregroundColor(.gray))
-            }
-        }.frame(width: size, height: size).cornerRadius(8).clipped()
-    }
-}
-
-// 辅助 UIImage 转换
-extension Image {
-    init(uiImg: UIImage) {
-        self.init(uiImage: uiImg)
-    }
+    var body: some View { Group { if let data = data, let uiImage = UIImage(data: data) { Image(uiImage: uiImage).resizable().aspectRatio(contentMode: .fill) } else { Rectangle().fill(Color.white.opacity(0.1)).overlay(Image(systemName: "qrcode").foregroundColor(.white.opacity(0.5))) } }.frame(width: size, height: size).cornerRadius(8).clipped() }
 }

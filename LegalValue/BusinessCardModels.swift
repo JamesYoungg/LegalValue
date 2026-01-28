@@ -56,7 +56,7 @@ struct CardTemplate: Identifiable {
 }
 
 let AvailableTemplates = [
-    CardTemplate(id: "elite_pro", name: "精英黑金", themeColor: Color(red: 0.9, green: 0.75, blue: 0.35), mainTextColor: .white, defaultBg: "card_bg_gold", fields: [.name, .title, .lawFirm, .phone, .address, .businessScope]),
+    CardTemplate(id: "elite_pro", name: "精英黑金", themeColor: Color(red: 0.9, green: 0.75, blue: 0.35), mainTextColor: .white, defaultBg: "elite_bg", fields: [.name, .title, .lawFirm, .phone, .address, .businessScope]),
     CardTemplate(id: "pure_minimal", name: "极简纯白", themeColor: .gray, mainTextColor: .primary, defaultBg: nil, fields: [.name, .title, .lawFirm, .phone, .email, .address, .businessScope]),
     CardTemplate(id: "long_vertical_pro", name: "长图名片", themeColor: Color(red: 0, green: 0.2, blue: 0.4), mainTextColor: .primary, defaultBg: nil, fields: CardField.allCases)
 ]
