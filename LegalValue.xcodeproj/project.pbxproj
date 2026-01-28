@@ -31,6 +31,9 @@
 		1A67558B2F255CFB004B2BBD /* UniversalSelectionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67558A2F255CF9004B2BBD /* UniversalSelectionViews.swift */; };
 		1A67558D2F25BE08004B2BBD /* InvoiceEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67558C2F25BDFE004B2BBD /* InvoiceEditSheet.swift */; };
 		1A6755902F28929F004B2BBD /* ScheduleTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67558F2F28929E004B2BBD /* ScheduleTab.swift */; };
+		1A6755982F29AE95004B2BBD /* BusinessCardModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6755972F29AE8C004B2BBD /* BusinessCardModels.swift */; };
+		1A67559A2F29AECB004B2BBD /* BusinessCardEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6755992F29AEC9004B2BBD /* BusinessCardEngine.swift */; };
+		1A67559C2F29AEDC004B2BBD /* BusinessCardMainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67559B2F29AEDB004B2BBD /* BusinessCardMainView.swift */; };
 		1AD49E1F2F2225270054696B /* ScheduleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E1E2F2225270054696B /* ScheduleViews.swift */; };
 		1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E212F2238D80054696B /* CalendarManager.swift */; };
 		1AD49E262F2398020054696B /* DailyWisdomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD49E252F2398020054696B /* DailyWisdomView.swift */; };
@@ -86,6 +89,9 @@
 		1A67558A2F255CF9004B2BBD /* UniversalSelectionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalSelectionViews.swift; sourceTree = "<group>"; };
 		1A67558C2F25BDFE004B2BBD /* InvoiceEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvoiceEditSheet.swift; sourceTree = "<group>"; };
 		1A67558F2F28929E004B2BBD /* ScheduleTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleTab.swift; sourceTree = "<group>"; };
+		1A6755972F29AE8C004B2BBD /* BusinessCardModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardModels.swift; sourceTree = "<group>"; };
+		1A6755992F29AEC9004B2BBD /* BusinessCardEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardEngine.swift; sourceTree = "<group>"; };
+		1A67559B2F29AEDB004B2BBD /* BusinessCardMainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardMainView.swift; sourceTree = "<group>"; };
 		1AD49E1E2F2225270054696B /* ScheduleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViews.swift; sourceTree = "<group>"; };
 		1AD49E202F2237F30054696B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1AD49E212F2238D80054696B /* CalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarManager.swift; sourceTree = "<group>"; };
@@ -145,6 +151,9 @@
 		1A411C912F20AAB100845878 /* LegalValue */ = {
 			isa = PBXGroup;
 			children = (
+				1A67559B2F29AEDB004B2BBD /* BusinessCardMainView.swift */,
+				1A6755992F29AEC9004B2BBD /* BusinessCardEngine.swift */,
+				1A6755972F29AE8C004B2BBD /* BusinessCardModels.swift */,
 				1A411CCE2F20C27C00845878 /* AddWorkSheet.swift */,
 				1A411CD42F20F8F100845878 /* AnalysisView.swift */,
 				1A411CD22F20C2E500845878 /* ArchivedListView.swift */,
@@ -341,15 +350,18 @@
 				1A6755892F255B4F004B2BBD /* FileDispatchSheet.swift in Sources */,
 				1A411CBF2F20ABFD00845878 /* LegalModels.swift in Sources */,
 				1A411CD72F213A2100845878 /* AuthenticationView.swift in Sources */,
+				1A67559C2F29AEDC004B2BBD /* BusinessCardMainView.swift in Sources */,
 				1AD582452F2545B400D422D8 /* InvoiceImportSheet.swift in Sources */,
 				1A67558D2F25BE08004B2BBD /* InvoiceEditSheet.swift in Sources */,
 				1A411CC52F20AF5B00845878 /* EditItemSheet.swift in Sources */,
 				1AD582412F25458300D422D8 /* InvoiceManagerView.swift in Sources */,
+				1A6755982F29AE95004B2BBD /* BusinessCardModels.swift in Sources */,
 				1A411CD92F214B1300845878 /* SummonsParser.swift in Sources */,
 				1AD49E222F2238D80054696B /* CalendarManager.swift in Sources */,
 				1A6755902F28929F004B2BBD /* ScheduleTab.swift in Sources */,
 				1AD582432F2545A500D422D8 /* SmartPickView.swift in Sources */,
 				1A411C932F20AAB100845878 /* LegalValueApp.swift in Sources */,
+				1A67559A2F29AECB004B2BBD /* BusinessCardEngine.swift in Sources */,
 				1A411CC92F20C21B00845878 /* MainTabView.swift in Sources */,
 				1A411CD32F20C2E500845878 /* ArchivedListView.swift in Sources */,
 				1AD49E1F2F2225270054696B /* ScheduleViews.swift in Sources */,

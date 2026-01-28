@@ -9,6 +9,7 @@ enum AppActiveSheet: Identifiable {
     case folderPicker(URL, LegalCase)       // 4. 选择文件夹 (附件终态)
     case summonsConfirm(URL, LegalCase)     // 5. 传票确认 (传票终态)
     
+    
     var id: String {
         switch self {
         case .dispatch(let url): return "dispatch-\(url)"
@@ -32,7 +33,8 @@ struct LegalValueApp: App {
             AttachmentFolder.self,
             InvoiceItem.self,
             ReimbursementBatch.self,
-            EventTypeTag.self // ✅ 新增：注册自定义日程类型标签模型
+            EventTypeTag.self, // ✅ 新增：注册自定义日程类型标签模型
+            BusinessCard.self // ✅ 只需要注册 BusinessCard 模型即可
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         do {
