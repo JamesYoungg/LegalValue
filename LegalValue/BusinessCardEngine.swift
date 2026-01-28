@@ -20,15 +20,19 @@ struct CardEngineView: View {
     var body: some View {
         Group {
             if config.id == "long_vertical_pro" {
+                // ✅ 修复：导出时必须带有背景容器，否则背景丢失
                 if isExporting {
-                    TahotaLongVerticalContent(card: card, config: config).frame(width: 360)
+                    TahotaLongVerticalContent(card: card, config: config)
+                        .padding(.vertical, 30)
+                        .frame(width: 360)
+                        .background(longCardBackground) // 强制带上背景导出
                 } else {
                     TahotaLongVerticalView(card: card, config: config)
                 }
             } else {
+                // 横版名片保持 350x210
                 ZStack {
                     renderStandardBackground()
-                    // 黑金外框
                     if config.id == "elite_pro" {
                         RoundedRectangle(cornerRadius: isExporting ? 0 : 16)
                             .stroke(goldFoilGradient, lineWidth: 2)
@@ -44,6 +48,16 @@ struct CardEngineView: View {
         }
     }
     
+    // 长图专用的背景逻辑封装
+    private var longCardBackground: some View {
+        ZStack {
+            if let bgImage = UIImage(named: "long_card_bg") {
+                Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+            } else { Color.black }
+            Color.black.opacity(0.4)
+        }
+    }
+    
     @ViewBuilder
     private func renderStandardBackground() -> some View {
         ZStack {
@@ -56,26 +70,23 @@ struct CardEngineView: View {
         }.frame(width: 350, height: 210).clipped()
     }
     
-    // --- 1. 精英黑金 (修正：律所职位紧凑靠左) ---
+    // --- 1. 精英黑金 (横版) ---
     var eliteLayout: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(card.name).font(.system(size: 34, weight: .heavy)).foregroundColor(config.themeColor).tracking(1)
-                    
                     HStack(spacing: 0) {
                         Text(card.lawFirm).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1)
                         Rectangle().fill(goldFoilGradient).frame(width: 1.2, height: 14).padding(.horizontal, 10)
                         Text(card.title).font(.system(size: 13, weight: .bold)).foregroundColor(.white).fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                Spacer() // 确保文本和头像之间的间距自适应
+                Spacer()
                 LVC_MediaCircle(data: card.avatarData, size: 82, color: config.themeColor)
                     .overlay(Circle().stroke(goldFoilGradient, lineWidth: 1.5))
             }
-            
             Rectangle().fill(goldFoilGradient).frame(height: 1.2).padding(.vertical, 12)
-            
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
                     LVC_IconText(icon: "phone.fill", text: card.phone, size: 11, color: config.themeColor)
@@ -122,7 +133,7 @@ struct CardEngineView: View {
     }
 }
 
-// MARK: - 🏆 长图名片渲染引擎
+// MARK: - 🏆 长图名片视图容器
 
 struct TahotaLongVerticalView: View {
     let card: BusinessCard; let config: CardTemplate
@@ -131,11 +142,14 @@ struct TahotaLongVerticalView: View {
             TahotaLongVerticalContent(card: card, config: config).padding(.vertical, 30)
         }
         .frame(width: 360)
-        .background(ZStack {
-            if let bgImage = UIImage(named: "long_card_bg") { Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5)) }
-            else { Color.black }
-            Color.black.opacity(0.4) // 滤镜统合
-        }.edgesIgnoringSafeArea(.all))
+        .background(
+            ZStack {
+                if let bgImage = UIImage(named: "long_card_bg") {
+                    Rectangle().fill(ImagePaint(image: Image(uiImage: bgImage), scale: 0.5))
+                } else { Color.black }
+                Color.black.opacity(0.4)
+            }.edgesIgnoringSafeArea(.all)
+        )
     }
 }
 
@@ -145,7 +159,7 @@ struct TahotaLongVerticalContent: View {
     
     var body: some View {
         VStack(spacing: 18) {
-            // 1. Logo 卡片
+            // 1. Logo
             LVC_ModuleCard { HStack { Spacer(); renderLogoInside(height: 45); Spacer() }.padding(.vertical, 8) }
 
             // 2. 核心资料
@@ -169,7 +183,7 @@ struct TahotaLongVerticalContent: View {
                 }
             }
             
-            // 3. 专业领域 (标签流)
+            // 3. 专业领域
             LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack { Image(systemName: "tag.fill").foregroundColor(themeGold); Text("专业领域").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
@@ -186,12 +200,10 @@ struct TahotaLongVerticalContent: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(themeGold.opacity(0.4), lineWidth: 0.5))
                     }
                     Text(card.bio).font(.system(size: 15)).lineSpacing(7).foregroundColor(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) { Image(systemName: "graduationcap.fill").foregroundColor(themeGold); Text("教育背景").font(.system(size: 16, weight: .bold)).foregroundColor(themeGold) }
-                    Text(card.education).font(.system(size: 14)).lineSpacing(6).foregroundColor(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            // 5. ✅ 业务精要 (回归)
+            // 5. ✅ 业务精要 (全量保留)
             LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack { Image(systemName: "doc.text.fill").foregroundColor(themeGold); Text("业务精要").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
@@ -206,7 +218,7 @@ struct TahotaLongVerticalContent: View {
                 }
             }
 
-            // 6. ✅ 律所介绍 (回归)
+            // 6. ✅ 律所介绍 (全量保留)
             LVC_ModuleCard {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack { Image(systemName: "building.2.fill").foregroundColor(themeGold); Text("律所介绍").font(.system(size: 17, weight: .bold)).foregroundColor(.white) }
@@ -218,7 +230,7 @@ struct TahotaLongVerticalContent: View {
                 }
             }
             
-            // 7. 底部二维码
+            // 7. 二维码
             LVC_ModuleCard {
                 VStack(spacing: 15) {
                     HStack { Spacer(); LVC_MediaSquare(data: card.qrCodeData, size: 100).overlay(RoundedRectangle(cornerRadius: 12).stroke(themeGold.opacity(0.6), lineWidth: 1)); Spacer() }
@@ -234,7 +246,7 @@ struct TahotaLongVerticalContent: View {
     }
 }
 
-// MARK: - 🏷 标签流 (保持同步)
+// MARK: - 🏷 标签流
 struct LVC_TagFlowLayout: View {
     let tags: [String]; var color: Color
     var body: some View {
