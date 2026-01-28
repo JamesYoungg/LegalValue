@@ -10,20 +10,23 @@ struct BusinessCardMainView: View {
     enum PhotoType { case avatar, qr, background, firmLogo, lawyerPhoto, firmPhoto }
     @State private var showImagePicker = false
     
-    // ✅ 焦点状态：解决按钮消失的关键
+    // ✅ 焦点状态
     @FocusState private var isFieldFocused: Bool
     
-    // ✅ 动画命名空间：用于实现胶囊背景平滑滑动
+    // ✅ 动画命名空间
     @Namespace private var animationNamespace
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if let card = cards.first {
+                    // 🔥 关键修复：添加 @Bindable 包装，使 $card 可用
+                    @Bindable var card = card
+                    
                     // --- 1. 顶部模版切换 (胶囊圆角风格) ---
                     VStack(spacing: 0) {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) { // 减小间距，因为胶囊有内边距
+                            HStack(spacing: 12) {
                                 ForEach(AvailableTemplates) { t in
                                     Button {
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -34,21 +37,17 @@ struct BusinessCardMainView: View {
                                     } label: {
                                         Text(t.name)
                                             .font(.system(size: 14, weight: card.templateId == t.id ? .bold : .medium))
-                                            // 选中文字变白，未选中为次级灰
                                             .foregroundColor(card.templateId == t.id ? .white : .secondary)
-                                            .padding(.vertical, 8)   // 垂直内边距
-                                            .padding(.horizontal, 16) // 水平内边距
+                                            .padding(.vertical, 8)
+                                            .padding(.horizontal, 16)
                                             .background {
                                                 if card.templateId == t.id {
-                                                    // ✅ 选中状态：实心主题色胶囊 + 阴影
                                                     Capsule()
                                                         .fill(t.themeColor)
                                                         .matchedGeometryEffect(id: "ActiveTabIndicator", in: animationNamespace)
                                                         .shadow(color: t.themeColor.opacity(0.4), radius: 5, y: 3)
                                                 } else {
-                                                    // ✅ 未选中状态：浅灰色胶囊底
-                                                    Capsule()
-                                                        .fill(Color(uiColor: .systemGray6))
+                                                    Capsule().fill(Color(uiColor: .systemGray6))
                                                 }
                                             }
                                     }
@@ -57,15 +56,12 @@ struct BusinessCardMainView: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
-                            .padding(.bottom, 12) // 增加底部留白，容纳阴影
+                            .padding(.bottom, 12)
                         }
-                        // 移除 Divider，胶囊风格通常不需要底部分割线，看起来更悬浮
-                        // Divider()
                     }
                     .background(Color.white)
-                    // 给整个导航条加一个小阴影，区分内容区
                     .shadow(color: Color.black.opacity(0.03), radius: 3, y: 3)
-                    .zIndex(1) // 确保阴影盖在下方内容上
+                    .zIndex(1)
 
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 20) {
@@ -73,7 +69,7 @@ struct BusinessCardMainView: View {
                             
                             // --- 2. 名片预览区 (支持右键导出与重置) ---
                             CardEngineView(card: card, config: config, isExporting: false)
-                                .padding(.top, 20) // 增加一点顶部间距
+                                .padding(.top, 20)
                                 .contextMenu {
                                     Button { saveAsImage(card: card, config: config) } label: {
                                         Label("导出高清名片", systemImage: "square.and.arrow.down")
@@ -83,7 +79,7 @@ struct BusinessCardMainView: View {
                                     
                                     Button(role: .destructive) {
                                         withAnimation {
-                                            card.resetAllMedia() // ⚠️ 确保模型中有此方法，或者手动清空对应 Data 字段
+                                            card.resetAllMedia()
                                             saveData()
                                         }
                                         UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -92,7 +88,7 @@ struct BusinessCardMainView: View {
                                     }
                                 }
                             
-                            // --- 3. 动态上传入口 (根据模版显示不同按钮) ---
+                            // --- 3. 动态上传入口 ---
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
                                     if config.id == "elite_pro" {
@@ -101,7 +97,6 @@ struct BusinessCardMainView: View {
                                         ActionTabBtn(title: "二维码", icon: "qrcode") { activePicker = .qr; showImagePicker = true }
                                     }
                                     
-                                    // ✅ 兼容深色长图和浅色长图
                                     if config.id == "long_vertical_pro" || config.id == "light_long_vertical" {
                                         ActionTabBtn(title: "头像", icon: "person.circle") { activePicker = .avatar; showImagePicker = true }
                                         ActionTabBtn(title: "形象照", icon: "figure.stand") { activePicker = .lawyerPhoto; showImagePicker = true }
@@ -119,13 +114,22 @@ struct BusinessCardMainView: View {
                                 .padding(.vertical, 5)
                             }
 
+                            // ✅ 关键修复：背景图切换模块 (分别绑定不同变量)
+                            if config.id == "long_vertical_pro" {
+                                // 绑定到 selectedLongDarkBg
+                                BackgroundPickerView(title: "帝王背景切换", selection: $card.selectedLongDarkBg, options: EliteBackgrounds)
+                            } else if config.id == "light_long_vertical" {
+                                // 绑定到 selectedLongLightBg
+                                BackgroundPickerView(title: "清雅背景切换", selection: $card.selectedLongLightBg, options: LightBackgrounds)
+                            }
+
                             // --- 4. 资料编辑区 ---
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("内容编辑").font(.system(size: 14, weight: .bold)).foregroundColor(.secondary).padding(.leading, 6)
                                 VStack(spacing: 0) {
                                     ForEach(config.fields, id: \.self) { field in
                                         EditorRow(label: field.rawValue, text: bindingFor(field, in: card))
-                                            .focused($isFieldFocused) // ✅ 绑定焦点
+                                            .focused($isFieldFocused)
                                         
                                         if field != config.fields.last {
                                             Divider().padding(.leading)
@@ -143,9 +147,8 @@ struct BusinessCardMainView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             
-            // ✅ --- 5. 键盘与保存工具栏 (解决消失 Bug) ---
+            // --- 5. 工具栏 ---
             .toolbar {
-                // 方案 A：导航栏右上角确认
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if isFieldFocused {
                         Button("确认保存") {
@@ -157,8 +160,6 @@ struct BusinessCardMainView: View {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                
-                // 方案 B：键盘上方完成按钮 (使用 ToolbarItemGroup 增强稳定性)
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("完成") {
@@ -220,7 +221,6 @@ struct BusinessCardMainView: View {
     }
 
     @MainActor func saveAsImage(card: BusinessCard, config: CardTemplate) {
-        // ✅ 导出逻辑修正：渲染倍率 3.0，背景由 CardEngineView 内部强制赋予
         let renderer = ImageRenderer(content:
             CardEngineView(card: card, config: config, isExporting: true)
         )
@@ -232,7 +232,43 @@ struct BusinessCardMainView: View {
     }
 }
 
-// MARK: - 辅助子组件 (全量保留)
+// MARK: - 辅助子组件
+
+struct BackgroundPickerView: View {
+    let title: String
+    @Binding var selection: String?
+    let options: [String]
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(.secondary).padding(.leading, 6)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(options, id: \.self) { bgName in
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selection = bgName
+                            }
+                        } label: {
+                            Image(bgName) // ⚠️ 确保 Assets 中存在该图片
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 80, height: 120) // 竖向比例
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(Color.blue, lineWidth: (selection == bgName) ? 3 : 0)
+                                )
+                                .shadow(radius: 2)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+}
 
 struct EditorRow: View {
     let label: String
