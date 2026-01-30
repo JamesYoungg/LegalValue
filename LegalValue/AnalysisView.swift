@@ -27,6 +27,15 @@ struct AnalysisView: View {
     @State private var selectedQuarter: Int = (Calendar.current.component(.month, from: Date()) - 1) / 3 + 1
     @State private var selectedMonth: Int = Calendar.current.component(.month, from: Date())
     
+    // MARK: - 性能优化：计算结果缓存
+    @State private var cachedMetrics: (current: DashboardMetrics, growth: DashboardMetrics)?
+    @State private var cachedChartData: [TimeSeriesPoint] = []
+    @State private var cachedWorkHeatmapData: [TimeSeriesPoint] = []
+    @State private var cachedCaseTypeData: [(type: String, count: Int)] = []
+    @State private var cachedHourStructureData: [(type: String, value: Double)] = []
+    @State private var cachedCostStructureData: [(name: String, value: Double)] = []
+    @State private var cachedRankingData: (revenue: [RankItem], nothing: Bool) = ([], true)
+    
     // MARK: - 核心修复：预渲染图片缓存
     // 只要这个变量有值，导出按钮就会点亮，且导出的图片绝对不是空白的
     @State private var cachedUIImage: UIImage?
@@ -61,20 +70,25 @@ struct AnalysisView: View {
                     
                     ScrollView {
                         VStack(spacing: 24) {
-                            // 实时预览视图
-                            ReportTemplateView(
-                                metrics: metrics,
-                                chartData: chartData,
-                                workHeatmapData: workHeatmapData,
-                                caseTypeData: caseTypeData,
-                                hourStructureData: hourStructureData,
-                                costStructureData: costStructureData,
-                                rankingData: rankingData,
-                                selectedPeriod: selectedPeriod,
-                                intervals: intervals,
-                                smartXAxis: smartXAxis,
-                                findCase: findCase
-                            )
+                            // 实时预览视图 (使用缓存数据)
+                            if let metrics = cachedMetrics {
+                                ReportTemplateView(
+                                    metrics: metrics,
+                                    chartData: cachedChartData,
+                                    workHeatmapData: cachedWorkHeatmapData,
+                                    caseTypeData: cachedCaseTypeData,
+                                    hourStructureData: cachedHourStructureData,
+                                    costStructureData: cachedCostStructureData,
+                                    rankingData: cachedRankingData,
+                                    selectedPeriod: selectedPeriod,
+                                    intervals: intervals,
+                                    smartXAxis: smartXAxis,
+                                    findCase: findCase
+                                )
+                            } else {
+                                ProgressView("加载中...")
+                                    .frame(maxWidth: .infinity, minHeight: 400)
+                            }
                         }
                         .padding(.bottom, 40)
                     }
@@ -83,69 +97,138 @@ struct AnalysisView: View {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             
-            // MARK: - 核心修复：自动触发预渲染
-            // 监听任何筛选条件的变化，自动重新生成图片
-            .task(id: selectedPeriod) { await generateSnapshot() }
-            .task(id: selectedYear)   { await generateSnapshot() }
-            .task(id: selectedQuarter){ await generateSnapshot() }
-            .task(id: selectedMonth)  { await generateSnapshot() }
+            // MARK: - 性能优化：统一的数据更新入口
+            .task(id: "\(selectedPeriod)-\(selectedYear)-\(selectedQuarter)-\(selectedMonth)") {
+                updateAllCachedData()
+            }
             .onAppear {
                 // 首次进入时，给予 Charts 引擎 0.5秒 的布局时间
-                // 彻底解决 "首次进入点击即白屏" 的问题
                 Task {
                     try? await Task.sleep(nanoseconds: 500 * 1_000_000) // 0.5s
-                    await generateSnapshot()
+                    updateAllCachedData()
                 }
             }
         }
     }
     
-    // MARK: - 核心修复：快照生成逻辑
+    // MARK: - 性能优化：统一数据计算与缓存
+    @MainActor
+    private func updateAllCachedData() {
+        // 一次性计算所有数据并缓存，避免重复计算
+        cachedMetrics = computeMetrics()
+        cachedChartData = computeNormalizedTimeSeries()
+        cachedWorkHeatmapData = cachedChartData  // 工作热力图使用相同数据
+        cachedCaseTypeData = computeCaseTypeData()
+        cachedHourStructureData = computeHourStructureData()
+        cachedCostStructureData = computeCostStructureData()
+        cachedRankingData = computeRankingData()
+        
+        // 数据更新后，重新生成导出图片
+        generateSnapshot()
+    }
+    
+    // MARK: - 核心修复：快照生成逻辑（使用缓存数据）
     @MainActor
     private func generateSnapshot() {
-        // 1. 捕获当前数据的快照 (Snapshot)
-        let snapshotMetrics = self.metrics
-        let snapshotChartData = self.chartData
-        let snapshotHeatmap = self.workHeatmapData
-        let snapshotCaseType = self.caseTypeData
-        let snapshotHour = self.hourStructureData
-        let snapshotCost = self.costStructureData
-        let snapshotRanking = self.rankingData
-        let snapshotPeriod = self.selectedPeriod
-        let snapshotIntervals = self.intervals
-        let snapshotFindCase = self.findCase
+        // 使用已缓存的数据，无需重新计算
+        guard let metrics = cachedMetrics else { return }
         
-        // 2. 创建用于渲染的静态 View
-        // 必须配置明确的 frame 和 background，否则可能透明或尺寸错误
+        // 创建用于渲染的静态 View
         let contentToExport = ReportTemplateView(
-            metrics: snapshotMetrics,
-            chartData: snapshotChartData,
-            workHeatmapData: snapshotHeatmap,
-            caseTypeData: snapshotCaseType,
-            hourStructureData: snapshotHour,
-            costStructureData: snapshotCost,
-            rankingData: snapshotRanking,
-            selectedPeriod: snapshotPeriod,
-            intervals: snapshotIntervals,
+            metrics: metrics,
+            chartData: cachedChartData,
+            workHeatmapData: cachedWorkHeatmapData,
+            caseTypeData: cachedCaseTypeData,
+            hourStructureData: cachedHourStructureData,
+            costStructureData: cachedCostStructureData,
+            rankingData: cachedRankingData,
+            selectedPeriod: selectedPeriod,
+            intervals: intervals,
             smartXAxis: smartXAxis,
-            findCase: snapshotFindCase
+            findCase: findCase
         )
-        .frame(width: 375) // 锁定宽度，模拟手机屏幕
-        .background(Color(red: 0.96, green: 0.96, blue: 0.97)) // 显式背景色
-        .environment(\.colorScheme, .light) // 强制浅色模式
+        .frame(width: 375)
+        .background(Color(red: 0.96, green: 0.96, blue: 0.97))
+        .environment(\.colorScheme, .light)
         
-        // 3. 执行渲染
         let renderer = ImageRenderer(content: contentToExport)
         renderer.scale = UIScreen.main.scale
         renderer.proposedSize = .init(width: 375, height: nil)
         
-        // 4. 保存结果
         if let image = renderer.uiImage {
             self.cachedUIImage = image
         }
     }
     
-    // MARK: - 数据计算逻辑 (保持不变)
+    // MARK: - 数据计算逻辑 (重构为独立函数)
+    
+    func computeMetrics() -> (current: DashboardMetrics, growth: DashboardMetrics) {
+        let curI = intervals.current
+        let preI = intervals.previous
+        let curItems = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end }
+        let preItems = allFlowItems.filter { $0.date >= preI.start && $0.date < preI.end }
+        let c = calculateMetrics(for: curItems)
+        let p = calculateMetrics(for: preItems)
+        func g(_ n: Double, _ o: Double) -> Double { o == 0 ? 0 : (n - o) / abs(o) }
+        return (c, DashboardMetrics(income: g(c.income, p.income), expense: g(c.expense, p.expense), profit: g(c.profit, p.profit), hours: g(c.hours, p.hours), margin: g(c.margin, p.margin), hourlyRate: g(c.hourlyRate, p.hourlyRate)))
+    }
+    
+    func computeNormalizedTimeSeries() -> [TimeSeriesPoint] {
+        let calendar = Calendar.current
+        let interval = intervals.current
+        let step: Calendar.Component = (selectedPeriod == .month) ? .day : (selectedPeriod == .all ? .year : .month)
+        var points: [TimeSeriesPoint] = []
+        var cursor = interval.start
+        let today = Date()
+        let flowItems = allFlowItems.filter { $0.date >= interval.start && $0.date < interval.end }
+        let cases = allCases.filter { $0.createDate >= interval.start && $0.createDate < interval.end }
+        while cursor < interval.end {
+            if cursor > today { break }
+            let next = calendar.date(byAdding: step, value: 1, to: cursor)!
+            let segmentFlows = flowItems.filter { $0.date >= cursor && $0.date < next }
+            points.append(TimeSeriesPoint(
+                date: cursor,
+                income: segmentFlows.filter { $0.type == .income }.reduce(0) { $0 + $1.value },
+                expense: segmentFlows.filter { $0.type == .cost }.reduce(0) { $0 + $1.value },
+                hours: segmentFlows.filter { $0.type == .time }.reduce(0) { $0 + $1.value },
+                count: cases.filter { $0.createDate >= cursor && $0.createDate < next }.count
+            ))
+            cursor = next
+        }
+        return points
+    }
+    
+    func computeRankingData() -> (revenue: [RankItem], nothing: Bool) {
+        let curI = intervals.current
+        let items = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end }
+        let grouped = Dictionary(grouping: items, by: { $0.legalCase })
+        var revs: [RankItem] = []
+        for (lc, its) in grouped {
+            guard let c = lc else { continue }
+            let inc = its.filter { $0.type == .income }.reduce(0) { $0 + $1.value }
+            if inc > 0 { revs.append(RankItem(caseID: c.persistentModelID, name: c.name, value: inc)) }
+        }
+        return (revs.sorted { $0.value > $1.value }, revs.isEmpty)
+    }
+    
+    func computeCaseTypeData() -> [(type: String, count: Int)] {
+        let curI = intervals.current
+        let cases = allCases.filter { $0.createDate >= curI.start && $0.createDate < curI.end }
+        return Dictionary(grouping: cases, by: { $0.caseType }).map { (type: $0, count: $1.count) }.sorted { $0.count > $1.count }
+    }
+    
+    func computeHourStructureData() -> [(type: String, value: Double)] {
+        let curI = intervals.current
+        let timeItems = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end && $0.type == .time }
+        return Dictionary(grouping: timeItems, by: { $0.legalCase?.caseType ?? "其他" }).map { ($0, $1.reduce(0){$0 + $1.value}) }.sorted { $0.1 > $1.1 }
+    }
+    
+    func computeCostStructureData() -> [(name: String, value: Double)] {
+        let curI = intervals.current
+        let costs = allFlowItems.filter { $0.date >= curI.start && $0.date < curI.end && $0.type == .cost }
+        return Dictionary(grouping: costs, by: { $0.name }).map { ($0, $1.reduce(0){$0 + $1.value}) }.sorted { $0.1 > $1.1 }
+    }
+    
     @AxisContentBuilder
     var smartXAxis: some AxisContent {
         switch selectedPeriod {

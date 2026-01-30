@@ -97,6 +97,7 @@ struct BusinessCardMainView: View {
                                         ActionTabBtn(title: "二维码", icon: "qrcode") { activePicker = .qr; showImagePicker = true }
                                     }
                                     
+                                    
                                     if config.id == "long_vertical_pro" || config.id == "light_long_vertical" {
                                         ActionTabBtn(title: "头像", icon: "person.circle") { activePicker = .avatar; showImagePicker = true }
                                         ActionTabBtn(title: "形象照", icon: "figure.stand") { activePicker = .lawyerPhoto; showImagePicker = true }

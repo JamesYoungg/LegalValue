@@ -40,10 +40,7 @@ struct InvoiceEditSheet: View {
                 
                 Section("其他备注") {
                     // ✅ 修复 nil 报错：直接赋值 $0，不使用 nil
-                    TextField("添加备注信息...", text: Binding(
-                        get: { invoice.note ?? "" },
-                        set: { invoice.note = $0 }
-                    ), axis: .vertical)
+                    TextField("添加备注信息...", text: $invoice.note, axis: .vertical)
                     .lineLimit(3...5)
                 }
                 

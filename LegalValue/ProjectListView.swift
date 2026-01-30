@@ -234,7 +234,7 @@ struct ProjectListView: View {
                 Spacer()
                 Text("\(totalCases.count) / 5").font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
             }
-            ProgressView(value: Double(totalCases.count), total: 5)
+            ProgressView(value: min(Double(totalCases.count), 5.0), total: 5.0)
                 .tint(totalCases.count >= 4 ? .orange : .blue)
                 .scaleEffect(x: 1, y: 0.8)
             Text("升级 Pro 专业版可解锁无限案件录入").font(.system(size: 9)).foregroundStyle(.gray.opacity(0.8))
@@ -279,18 +279,25 @@ struct ProjectListView: View {
         Task { @MainActor in
             do {
                 // MARK: - 第一步：彻底清空数据
-                // 显式禁用自动保存，由我们手动控制，防止 UI 在中间态刷新
+                // 🔥 修复：SwiftData 批量删除在有关系约束时会失败
+                // 改为手动逐个删除，确保级联删除正确执行
                 modelContext.autosaveEnabled = false
                 
-                // 优先删除子对象 (Hearing/FlowItem 等)，防止级联删除时的幽灵访问
-                try? modelContext.delete(model: InvoiceItem.self)
-                try? modelContext.delete(model: FlowItem.self)
-                try? modelContext.delete(model: Hearing.self) // 🔥 重点：先删日程
-                try? modelContext.delete(model: CaseAttachment.self)
-                try? modelContext.delete(model: AttachmentFolder.self)
+                // 获取所有 LegalCase 并逐个删除（会自动级联删除关联对象）
+                let fetchDescriptor = FetchDescriptor<LegalCase>()
+                if let allCases = try? modelContext.fetch(fetchDescriptor) {
+                    for legalCase in allCases {
+                        modelContext.delete(legalCase)
+                    }
+                }
                 
-                // 最后删除父对象
-                try? modelContext.delete(model: LegalCase.self)
+                // 清理可能的孤立对象
+                let invoiceDescriptor = FetchDescriptor<InvoiceItem>()
+                if let allInvoices = try? modelContext.fetch(invoiceDescriptor) {
+                    for invoice in allInvoices {
+                        modelContext.delete(invoice)
+                    }
+                }
                 
                 // 🔥 关键点：立即保存！让 UI 感知到数据已清空，停止渲染旧对象
                 try modelContext.save()
@@ -306,6 +313,7 @@ struct ProjectListView: View {
             let now = Date()
             
             // 辅助函数 (保持不变)
+            @MainActor
             func addFlow(_ c: LegalCase, day: Int, name: String, type: ItemType, value: Double, note: String = "") {
                 guard let d = calendar.date(byAdding: .day, value: day, to: now) else { return }
                 let item = FlowItem(date: d, name: name, type: type, value: value, note: note)
@@ -313,6 +321,7 @@ struct ProjectListView: View {
                 modelContext.insert(item)
             }
             
+            @MainActor
             func addHear(_ c: LegalCase, day: Int, hour: Int, loc: String, type: EventType, sum: String, pinned: Bool = false) {
                 guard let dDay = calendar.date(byAdding: .day, value: day, to: now),
                       let d = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dDay) else { return }

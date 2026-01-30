@@ -164,6 +164,14 @@ final class LegalCase {
     var courtDate: Date? = nil
     var courtLocation: String = ""
     
+    // 性能优化：缓存字段
+    private var _cachedTotalHours: Double = 0
+    private var _cachedTotalCost: Double = 0
+    private var _cachedTotalIncome: Double = 0
+    private var _cachedValidFeeIncome: Double = 0
+    private var _cachedExtraIncome: Double = 0
+    private var _cacheVersion: Int = 0  // 用于检测数据变化
+    
     @Relationship(deleteRule: .cascade, inverse: \FlowItem.legalCase) var items: [FlowItem] = []
     @Relationship(deleteRule: .cascade, inverse: \CaseAttachment.legalCase) var attachments: [CaseAttachment] = []
     @Relationship(deleteRule: .cascade, inverse: \Hearing.legalCase) var hearings: [Hearing] = []
@@ -174,15 +182,53 @@ final class LegalCase {
         self.revenueCap = revenueCap; self.costLimit = costLimit; self.isArchived = isArchived
     }
     
-    var totalHours: Double { items.filter { $0.type == .time }.reduce(0) { $0 + $1.value } }
-    var totalCost: Double { items.filter { $0.type == .cost }.reduce(0) { $0 + $1.value } }
-    var totalIncome: Double { items.filter { $0.type == .income }.reduce(0) { $0 + $1.value } }
-    var validFeeIncome: Double { items.filter { $0.type == .income && ($0.incomeCategory == .fee || $0.incomeCategory == nil) }.reduce(0) { $0 + $1.value } }
-    var extraIncome: Double { items.filter { $0.type == .income && ($0.incomeCategory == .reimbursement || $0.incomeCategory == .bonus) }.reduce(0) { $0 + $1.value } }
+    // 性能优化：使用缓存的计算属性
+    var totalHours: Double {
+        rebuildCacheIfNeeded()
+        return _cachedTotalHours
+    }
+    
+    var totalCost: Double {
+        rebuildCacheIfNeeded()
+        return _cachedTotalCost
+    }
+    
+    var totalIncome: Double {
+        rebuildCacheIfNeeded()
+        return _cachedTotalIncome
+    }
+    
+    var validFeeIncome: Double {
+        rebuildCacheIfNeeded()
+        return _cachedValidFeeIncome
+    }
+    
+    var extraIncome: Double {
+        rebuildCacheIfNeeded()
+        return _cachedExtraIncome
+    }
+    
     var projectedProfit: Double { revenueCap - totalCost }
     var realHourlyRate: Double { totalHours > 0 ? (totalIncome - totalCost) / totalHours : 0 }
     var durationDays: Int { max(1, Calendar.current.dateComponents([.day], from: createDate, to: Date()).day ?? 1) }
     var rating: CaseRating { let r = realHourlyRate; if r > 2000 { return .excellent } else if r > 1000 { return .good } else if r > 500 { return .normal } else { return .bad } }
+    
+    // 性能优化：缓存重建方法
+    private func rebuildCacheIfNeeded() {
+        // 简单的版本检查：如果items数量变化，重新计算
+        if _cacheVersion != items.count {
+            rebuildCache()
+        }
+    }
+    
+    private func rebuildCache() {
+        _cachedTotalHours = items.filter { $0.type == .time }.reduce(0) { $0 + $1.value }
+        _cachedTotalCost = items.filter { $0.type == .cost }.reduce(0) { $0 + $1.value }
+        _cachedTotalIncome = items.filter { $0.type == .income }.reduce(0) { $0 + $1.value }
+        _cachedValidFeeIncome = items.filter { $0.type == .income && ($0.incomeCategory == .fee || $0.incomeCategory == nil) }.reduce(0) { $0 + $1.value }
+        _cachedExtraIncome = items.filter { $0.type == .income && ($0.incomeCategory == .reimbursement || $0.incomeCategory == .bonus) }.reduce(0) { $0 + $1.value }
+        _cacheVersion = items.count
+    }
 }
 
 @Model

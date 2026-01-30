@@ -103,5 +103,5 @@ let AvailableTemplates = [
 ]
 
 // 预设背景图列表
-let EliteBackgrounds = ["dark_card_bg", "dark_bg_2", "dark_bg_3", "dark_bg_4"]
+let EliteBackgrounds = ["dark_card_bg", "dark_bg_3", "dark_bg_4"]
 let LightBackgrounds = ["light_card_bg", "light_bg_2", "light_bg_3", "light_bg_4"]

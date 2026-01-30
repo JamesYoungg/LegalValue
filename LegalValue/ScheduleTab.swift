@@ -619,7 +619,7 @@ struct GlobalAddScheduleSheet: View {
         Task {
             if shouldSync {
                 let suffix = selectedCase?.name ?? "独立事务"
-                let sysId = await CalendarManager.shared.syncEvent(title: finalName + "-\(suffix)", startDate: date, location: location, notes: cleanSum, savedEventId: nil)
+                let _ = await CalendarManager.shared.syncEvent(title: finalName + "-\(suffix)", startDate: date, location: location, notes: cleanSum, savedEventId: nil)
                 await MainActor.run { try? modelContext.save(); dismiss() }
             } else {
                 await MainActor.run { try? modelContext.save(); dismiss() }

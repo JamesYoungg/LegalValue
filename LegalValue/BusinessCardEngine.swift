@@ -135,7 +135,8 @@ struct CardEngineView: View {
                 LVC_MediaSquare(data: card.qrCodeData, size: 55)
             }
         }
-    }
+    } // Added missing closing brace for minimalLayout
+
 
     @ViewBuilder
     func renderLogoInside(height: CGFloat) -> some View {

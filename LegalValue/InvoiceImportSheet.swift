@@ -176,7 +176,7 @@ struct InvoiceImportSheet: View {
                 await MainActor.run { progressInfo = "正在识别第 \(index + 1) / \(items.count) 张..." }
                 if let data = try? await item.loadTransferable(type: Data.self) {
                     let res = await InvoiceParser.shared.parse(data: data, isPDF: false)
-                    await checkAndAppend(res, rawData: data, isPDF: false)
+                    checkAndAppend(res, rawData: data, isPDF: false)
                 }
             }
             await MainActor.run { isProcessing = false; selectedPhotos = [] }
@@ -202,7 +202,7 @@ struct InvoiceImportSheet: View {
                 
                 // 3. 解析
                 let res = await InvoiceParser.shared.parse(data: data, isPDF: isPDF)
-                await checkAndAppend(res, rawData: data, isPDF: isPDF)
+                checkAndAppend(res, rawData: data, isPDF: isPDF)
             }
             await MainActor.run { isProcessing = false }
         }
